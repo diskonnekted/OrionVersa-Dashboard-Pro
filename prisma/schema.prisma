@@ -88,6 +88,9 @@ model EwsNode {
   ram       String
   updatedAt DateTime @updatedAt @default(now())
   history   String
+  snapshotBase64     String?
+  snapshotContentType String?
+  snapshotUpdatedAt  DateTime?
 }
 
 model PublicReport {

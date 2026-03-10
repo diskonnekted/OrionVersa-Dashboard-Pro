@@ -266,7 +266,7 @@ export default function DashboardAdmin() {
     let file = "";
     if (type === "Banjir") file = "ews_banjir_esp32.ino";
     else if (type === "Longsor") file = "ews_longsor_esp32wrover.ino";
-    else if (type === "Gempa Bumi") file = "ews_gempa_esp8266.ino";
+    else if (type === "Gempa Bumi") file = "ews_gempa_esp8266/ews_gempa_esp8266.ino";
     else if (type === "CCTV") file = "ews_cctv_esp32cam.ino";
     
     if (!file) {
@@ -279,8 +279,12 @@ export default function DashboardAdmin() {
       if (!res.ok) throw new Error("File firmware tidak ditemukan");
       let text = await res.text();
       
-      // Replace placeholder with actual data
-      text = text.replace("{{SENSOR_CODE}}", formData.sensor_code || "EWS-XXX-000");
+      const serverUrl = type === "CCTV"
+        ? `${window.location.origin}/sungai/api/ews/snapshot`
+        : `${window.location.origin}/sungai/api/ews/push`;
+      const sensorCode = formData.sensor_code || "EWS-XXX-000";
+      text = text.split("{{SENSOR_CODE}}").join(sensorCode);
+      text = text.split("{{SERVER_URL}}").join(serverUrl);
       
       // Trigger download
       const blob = new Blob([text], { type: "text/plain" });

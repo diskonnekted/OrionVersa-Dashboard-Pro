@@ -52,6 +52,7 @@ export default function DashboardMonitor() {
          wifi: live ? live.wifi : 0,
          cpuTemp: live ? live.cpuTemp : 0,
          history: live ? live.history : [],
+         snapshotUpdatedAt: live ? live.snapshotUpdatedAt : null,
          isLive: !!live,
          updatedAt: live ? live.updatedAt : station.updated_at
        };
@@ -198,6 +199,12 @@ export default function DashboardMonitor() {
                       // Logic untuk memilih foto secara variatif berdasarkan ID perangkat
                       const imgNum = (selectedDevice.id.charCodeAt(selectedDevice.id.length - 1) % 3) + 1;
                       let imgSrc = "/sungai/logo.png";
+
+                      const snapshotId = selectedDevice.sensor_code || selectedId || selectedDevice.id;
+                      if (selectedDevice.snapshotUpdatedAt && snapshotId) {
+                        const ts = new Date(selectedDevice.snapshotUpdatedAt).getTime();
+                        imgSrc = `/sungai/api/ews/snapshot?id=${encodeURIComponent(snapshotId)}&t=${ts}`;
+                      } else
                       
                       if (selectedDevice.type === 'flood') {
                         imgSrc = `/sungai/flood${imgNum}.jpg`;

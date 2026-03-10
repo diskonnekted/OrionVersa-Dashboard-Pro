@@ -1,12 +1,13 @@
 #include "esp_camera.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 
 // KONFIGURASI PERANGKAT (DIGENERATE OTOMATIS)
 const char* WIFI_SSID = "NAMA_WIFI_ANDA";
 const char* WIFI_PASS = "PASSWORD_WIFI_ANDA";
-const char* SERVER_URL = "http://192.168.1.10:3000/api/ews/push"; // Ganti IP Server
-const char* DEVICE_ID = "{{SENSOR_CODE}}"; // ID Unik (Contoh: CCTV-POS-001)
+const char* SERVER_URL = "{{SERVER_URL}}?id={{SENSOR_CODE}}";
+const char* DEVICE_ID = "{{SENSOR_CODE}}";
 
 // PIN DEFINITION FOR AI-THINKER MODEL
 #define PWDN_GPIO_NUM     32
@@ -52,15 +53,9 @@ void setup() {
   config.xclk_freq_hz = 20000000;
   config.pixel_format = PIXFORMAT_JPEG;
 
-  if(psramFound()){
-    config.frame_size = FRAMESIZE_UXGA;
-    config.jpeg_quality = 10;
-    config.fb_count = 2;
-  } else {
-    config.frame_size = FRAMESIZE_SVGA;
-    config.jpeg_quality = 12;
-    config.fb_count = 1;
-  }
+  config.frame_size = FRAMESIZE_QQVGA;
+  config.jpeg_quality = 18;
+  config.fb_count = 1;
 
   // Camera init
   esp_err_t err = esp_camera_init(&config);
@@ -82,33 +77,32 @@ void setup() {
 }
 
 void loop() {
-  // UNTUK SAAT INI HANYA KIRIM STATUS HEARTBEAT KE SERVER
-  // Fitur streaming/upload gambar memerlukan endpoint khusus di server (Multipart Form Data)
-  
   if (WiFi.status() == WL_CONNECTED) {
-    HTTPClient http;
-    http.begin(SERVER_URL);
-    http.addHeader("Content-Type", "application/json");
-
-    // Format JSON payload
-    String payload = "{";
-    payload += "\"id\":\"" + String(DEVICE_ID) + "\",";
-    payload += "\"type\":\"cctv\",";
-    payload += "\"value\":1,"; // 1 = Active
-    payload += "\"status\":\"online\",";
-    payload += "\"ip\":\"" + WiFi.localIP().toString() + "\",";
-    payload += "\"battery\":100,";
-    payload += "\"wifi\":" + String(WiFi.RSSI());
-    payload += "}";
-
-    int httpResponseCode = http.POST(payload);
-    if (httpResponseCode > 0) {
-      Serial.println("Heartbeat sent: " + String(httpResponseCode));
-    } else {
-      Serial.println("Error sending heartbeat");
+    camera_fb_t * fb = esp_camera_fb_get();
+    if (!fb) {
+      Serial.println("Camera capture failed");
+      delay(5000);
+      return;
     }
+
+    WiFiClientSecure client;
+    client.setInsecure();
+
+    HTTPClient http;
+    http.begin(client, SERVER_URL);
+    http.addHeader("Content-Type", "image/jpeg");
+
+    int httpResponseCode = http.POST(fb->buf, fb->len);
+    if (httpResponseCode > 0) {
+      String response = http.getString();
+      Serial.println("Snapshot sent: " + String(httpResponseCode) + " " + response);
+    } else {
+      Serial.println("Error sending snapshot: " + String(httpResponseCode));
+    }
+
     http.end();
+    esp_camera_fb_return(fb);
   }
 
-  delay(30000); // Kirim heartbeat setiap 30 detik
+  delay(30000);
 }

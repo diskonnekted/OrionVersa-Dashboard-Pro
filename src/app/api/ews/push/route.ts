@@ -50,7 +50,20 @@ export async function POST(request: Request) {
 
 export async function GET() {
   try {
-    const data = await prisma.ewsNode.findMany();
+    const data = await prisma.ewsNode.findMany({
+      select: {
+        id: true,
+        type: true,
+        lastValue: true,
+        battery: true,
+        wifi: true,
+        cpuTemp: true,
+        ram: true,
+        updatedAt: true,
+        history: true,
+        snapshotUpdatedAt: true,
+      },
+    });
     const parsedData = data.map(n => ({
       ...n,
       history: typeof n.history === "string" ? JSON.parse(n.history) : n.history

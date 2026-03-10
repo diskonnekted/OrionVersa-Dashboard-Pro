@@ -93,6 +93,9 @@ export default function MapComponent() {
           <Link href="/portal" target="_blank" className="px-4 py-2 rounded-xl text-[10px] font-black uppercase text-indigo-600 bg-indigo-50 hover:bg-indigo-100 flex items-center gap-1 transition-all">
             <Globe className="w-3 h-3" /> Portal
           </Link>
+          <Link href="/info" target="_blank" className="px-4 py-2 rounded-xl text-[10px] font-black uppercase text-slate-500 hover:bg-slate-100 flex items-center gap-1 transition-all">
+            <Database className="w-3 h-3" /> Info
+          </Link>
         </div>
       </header>
 
