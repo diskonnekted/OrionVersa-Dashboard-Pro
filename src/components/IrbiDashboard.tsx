@@ -2,11 +2,15 @@
 import { useEffect, useState } from "react";
 import {
   Chart as ChartJS,
+  BarController,
   CategoryScale,
+  DoughnutController,
   LinearScale,
+  LineController,
   BarElement,
   PointElement,
   LineElement,
+  RadarController,
   RadialLinearScale,
   ArcElement,
   Title,
@@ -17,11 +21,15 @@ import {
 import { Bar, Radar, Doughnut } from "react-chartjs-2";
 
 ChartJS.register(
+  BarController,
   CategoryScale,
+  DoughnutController,
   LinearScale,
+  LineController,
   BarElement,
   PointElement,
   LineElement,
+  RadarController,
   RadialLinearScale,
   ArcElement,
   Title,
