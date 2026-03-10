@@ -7,12 +7,18 @@ import L from "leaflet";
 const Sparkline = ({ data, color, width = 200, height = 60 }: any) => {
   if (!data || data.length < 2) return null;
   const values = data.map((d: any) => d.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (min === max) {
+    min = min - 1;
+    max = max + 1;
+  }
   const range = max - min || 1;
+  const padding = 4;
+  const usableHeight = Math.max(1, height - padding * 2);
   const points = data.map((d: any, i: any) => {
     const x = (i / (data.length - 1)) * width;
-    const y = height - ((d.value - min) / range) * height;
+    const y = (height - padding) - ((d.value - min) / range) * usableHeight;
     return `${x},${y}`;
   }).join(" ");
   return (
