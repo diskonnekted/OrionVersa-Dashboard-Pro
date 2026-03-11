@@ -4,8 +4,16 @@ import { MapContainer, TileLayer, Marker, Popup, ZoomControl, ScaleControl } fro
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
-export default function DashboardReports() {
+export default function DashboardReports({ mapTheme = "light" }: { mapTheme?: "light" | "dark" }) {
   const [reports, setReports] = useState<any[]>([]);
+  const tileUrl =
+    mapTheme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const tileAttribution =
+    mapTheme === "dark"
+      ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      : "&copy; OpenStreetMap contributors";
 
   useEffect(() => {
     const data = JSON.parse(localStorage.getItem("orion_reports") || "[]");
@@ -78,7 +86,7 @@ export default function DashboardReports() {
         >
           <ZoomControl position="topright" />
           <ScaleControl position="bottomright" />
-          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <TileLayer url={tileUrl} attribution={tileAttribution} />
           {reports.map((r: any) => (
             <Marker key={r.id} position={[r.lat, r.lng]} icon={getIcon(r)}>
               <Popup>

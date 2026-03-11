@@ -1,6 +1,7 @@
-﻿node_modules
+node_modules
 .next
 .env
 *.log
 public/data/ews_live.json
 public/data/cache_landslide.json
+*.tsbuildinfo

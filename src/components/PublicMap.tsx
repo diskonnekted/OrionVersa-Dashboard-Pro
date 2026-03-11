@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -27,7 +27,20 @@ function MapResizeFix() {
   return null;
 }
 
-export default function PublicMap({ location, reports, isSafe, DISASTER_MAP = {} }: any) {
+export default function PublicMap({ location, reports, isSafe, DISASTER_MAP = {}, mapTheme }: any) {
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  useEffect(() => {
+    if (mapTheme === "light" || mapTheme === "dark") {
+      setResolvedTheme(mapTheme);
+      return;
+    }
+    const saved = localStorage.getItem("orion_map_theme");
+    if (saved === "light" || saved === "dark") setResolvedTheme(saved);
+  }, [mapTheme]);
+  const tileUrl =
+    resolvedTheme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
   return (
     <MapContainer 
       center={location} 
@@ -37,7 +50,7 @@ export default function PublicMap({ location, reports, isSafe, DISASTER_MAP = {}
       attributionControl={false}
     >
       <MapResizeFix />
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      <TileLayer url={tileUrl} />
       
       <Circle 
         center={location} 

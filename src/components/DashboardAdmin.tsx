@@ -9,6 +9,18 @@ import L from "leaflet";
 import { AlertTriangle, BellRing, ShieldAlert, Wifi, Database as DatabaseIcon, Loader2, Info, LayoutGrid, CheckCircle2, Trash2, RefreshCcw, Radio, MapPin, Plus, Save, X, Edit, MousePointer2, Square, GitCommit, HelpCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return fallback;
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 // Helper for marker icons
 const createMarkerIcon = (color: string, icon: string) => {
   const isSvg = icon.includes(".svg") || icon.includes("/");
@@ -138,7 +150,7 @@ function buildCurvedPositions(a: LatLng, b: LatLng, segments = 24): LatLng[] {
   return out;
 }
 
-export default function DashboardAdmin() {
+export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "light" | "dark" }) {
   const [activeTab, setActiveTab] = useState<"reports" | "devices" | "features" | "analysis">("reports");
   const [reports, setReports] = useState<any[]>([]);
   const [devices, setDevices] = useState<any[]>([]);
@@ -155,6 +167,14 @@ export default function DashboardAdmin() {
   const [showDeviceLinks, setShowDeviceLinks] = useState(true);
   const [deviceLinkStyle, setDeviceLinkStyle] = useState<DeviceLinkStyle>("curve");
   const router = useRouter();
+  const tileUrl =
+    mapTheme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const tileAttribution =
+    mapTheme === "dark"
+      ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      : "&copy; OpenStreetMap contributors";
 
   useEffect(() => {
     const savedUser = JSON.parse(localStorage.getItem("orion_user") || "null");
@@ -180,11 +200,12 @@ export default function DashboardAdmin() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [repRes, devRes, featRes] = await Promise.all([
-        fetch("/sungai/api/reports"), fetch("/sungai/api/admin/devices"), fetch("/sungai/api/admin/features")
+      const [reportsData, rawDevices, featuresData] = await Promise.all([
+        fetchJsonSafe<any[]>("/sungai/api/reports", []),
+        fetchJsonSafe<any[]>("/sungai/api/admin/devices", []),
+        fetchJsonSafe<any[]>("/sungai/api/admin/features", []),
       ]);
-      setReports(await repRes.json());
-      const rawDevices = await devRes.json();
+      setReports(reportsData);
       setDevices(rawDevices.map((d: any) => {
         try {
           // Coba parse description sebagai JSON untuk metadata tambahan
@@ -195,7 +216,7 @@ export default function DashboardAdmin() {
           return d;
         } catch (e) { return d; }
       }));
-      setFeatures(await featRes.json());
+      setFeatures(featuresData);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -651,7 +672,7 @@ export default function DashboardAdmin() {
 
       <main className="flex-1 relative h-full">
         <MapContainer center={[-7.36, 109.68]} zoom={11} maxBounds={[[-7.7, 109.2], [-7.0, 110.1]]} className="h-full w-full" zoomControl={false}>
-          <ZoomControl position="topright" /><ScaleControl position="bottomright" /><TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <ZoomControl position="topright" /><ScaleControl position="bottomright" /><TileLayer url={tileUrl} attribution={tileAttribution} />
           <FlyTo target={mapTarget} />
           <DrawingHandler active={isDrawing} type={formData.type} points={drawingPoints} onAddPoint={(lat:any, lng:any) => { if(activeTab==="reports" || formData.type==="Point") { setDrawingPoints([[lat, lng]]); setIsDrawing(false); } else setDrawingPoints((p:any) => [...p, [lat, lng]]); }} onFinish={() => setIsDrawing(false)} />
           {activeTab === "devices" && showDeviceLinks && deviceLinkEdges.map((e) => {

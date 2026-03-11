@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, GeoJSON, LayersControl, useMap, ScaleControl, ZoomControl, Marker, Popup, Polyline, Polygon, ImageOverlay } from "react-leaflet";
+import { MapContainer, TileLayer, GeoJSON, LayersControl, useMap, ScaleControl, Marker, Popup, Polyline, Polygon, ImageOverlay } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
@@ -8,6 +8,18 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import L from "leaflet";
 import InaRiskChart from "./InaRiskChart";
 import IrbiDashboard from "./IrbiDashboard";
+
+async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return fallback;
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 const LAYERS_CONFIG = [
   { id: "desa", name: "Batas Desa", file: "peta_desa.geojson", color: "#3b82f6", cat: "Administrasi", icon: "fa-map" },
@@ -71,7 +83,21 @@ function Controller({ setPos }: any) {
   return null;
 }
 
-export default function DashboardExplorer() {
+function BaseTileLayer({ url, attribution }: { url: string; attribution?: string }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    if (!map.getPane("tilePane")) return;
+    const layer = L.tileLayer(url, { attribution });
+    layer.addTo(map);
+    return () => {
+      layer.remove();
+    };
+  }, [map, url, attribution]);
+  return null;
+}
+
+export default function DashboardExplorer({ mapTheme = "light" }: { mapTheme?: "light" | "dark" }) {
   const [selected, setSelected] = useState(["desa"]);
   const [selectedDisasters, setSelectedDisasters] = useState<Record<string, any>>({});
   const [expandedYear, setExpandedYear] = useState<string | null>(null);
@@ -83,12 +109,20 @@ export default function DashboardExplorer() {
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [isIrbiOpen, setIsIrbiOpen] = useState(false);
+  const tileUrl =
+    mapTheme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const tileAttribution =
+    mapTheme === "dark"
+      ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      : "&copy; OpenStreetMap contributors";
 
   useEffect(() => { fetch("/sungai/data/batas-admin.geojson").then(r=>r.json()).then(d=>setBoundary(d)).catch(()=>{}); }, []);
 
   useEffect(() => {
-    fetch("/sungai/api/locations").then(r => r.json()).then(data => setDynamicMarkers(Array.isArray(data) ? data : [])).catch(() => setDynamicMarkers([]));
-    fetch("/sungai/api/reports").then(r => r.json()).then(data => setReports(Array.isArray(data) ? data : [])).catch(() => setReports([]));
+    fetchJsonSafe<any[]>("/sungai/api/locations", []).then(data => setDynamicMarkers(Array.isArray(data) ? data : []));
+    fetchJsonSafe<any[]>("/sungai/api/reports", []).then(data => setReports(Array.isArray(data) ? data : []));
   }, []);
 
   useEffect(() => {
@@ -343,8 +377,7 @@ export default function DashboardExplorer() {
           zoomSnap={0.05} 
           zoomDelta={0.05}
         >
-          {/* Base TileLayer (Always rendered first) */}
-          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <BaseTileLayer url={tileUrl} attribution={tileAttribution} />
           
           <Controller setPos={setMousePos} />
           
@@ -553,37 +586,47 @@ export default function DashboardExplorer() {
           })}
 
           {/* CONTROLS AT THE END */}
-          <ZoomControl position="topright" />
           <ScaleControl position="bottomright" />
           <LayersControl position="topright">
-            <LayersControl.BaseLayer checked name="Jalan"><TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /></LayersControl.BaseLayer>
-            <LayersControl.BaseLayer name="Satelit"><TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" /></LayersControl.BaseLayer>
+            <LayersControl.Overlay name="Satelit">
+              <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+            </LayersControl.Overlay>
           </LayersControl>
         </MapContainer>
       </main>
 
       {/* SIDEBAR KANAN (POPUP) - BENCANA & INFO */}
       <div className="absolute top-4 right-4 z-[1000] flex flex-col items-end gap-2 pointer-events-none">
-        {/* Toggle Button */}
-        <button 
-          onClick={() => setIsPanelOpen(!isPanelOpen)} 
-          className="pointer-events-auto w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-slate-600 hover:bg-slate-50 transition-all border border-slate-200"
-          title={isPanelOpen ? "Tutup Panel" : "Buka Panel Riwayat"}
-        >
-          <i className={`fa-solid fa-${isPanelOpen ? 'xmark' : 'list'} text-sm`}></i>
-        </button>
+        {!isPanelOpen && (
+          <button
+            onClick={() => setIsPanelOpen(true)}
+            className="pointer-events-auto w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-slate-600 hover:bg-slate-50 transition-all border border-slate-200"
+            title="Buka Panel Riwayat"
+          >
+            <i className="fa-solid fa-list text-sm"></i>
+          </button>
+        )}
 
         <aside className={`pointer-events-auto w-80 bg-white/95 backdrop-blur-md border border-white/40 shadow-2xl rounded-2xl flex flex-col transition-all duration-300 transform origin-top-right ${isPanelOpen ? 'scale-100 opacity-100 translate-y-0' : 'scale-90 opacity-0 -translate-y-4 pointer-events-none'} h-[calc(100vh-140px)]`}>
-          <div className="p-5 border-b border-slate-200/50 shrink-0 flex items-center gap-3">
-            <img src="/sungai/banjarnegara.png" alt="Logo Banjarnegara" className="h-10 w-auto object-contain drop-shadow-sm" />
-            <div>
-              <h2 className={`font-black text-lg tracking-tighter uppercase leading-none ${selectedFeature ? "text-indigo-900" : "text-blue-700"}`}>
-                {selectedFeature ? "Detail Informasi" : "Riwayat Bencana"}
-              </h2>
-              <p className="text-[10px] text-slate-500 font-bold uppercase mt-1">
-                {selectedFeature ? "Data Atribut Layer" : "Data Kejadian & Laporan"}
-              </p>
+          <div className="p-5 border-b border-slate-200/50 shrink-0 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img src="/sungai/banjarnegara.png" alt="Logo Banjarnegara" className="h-10 w-auto object-contain drop-shadow-sm" />
+              <div className="min-w-0">
+                <h2 className={`font-black text-lg tracking-tighter uppercase leading-none ${selectedFeature ? "text-indigo-900" : "text-blue-700"}`}>
+                  {selectedFeature ? "Detail Informasi" : "Riwayat Bencana"}
+                </h2>
+                <p className="text-[10px] text-slate-500 font-bold uppercase mt-1">
+                  {selectedFeature ? "Data Atribut Layer" : "Data Kejadian & Laporan"}
+                </p>
+              </div>
             </div>
+            <button
+              onClick={() => setIsPanelOpen(false)}
+              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0"
+              title="Tutup Panel"
+            >
+              <i className="fa-solid fa-xmark text-sm"></i>
+            </button>
           </div>
           
           <div className="flex-1 overflow-y-auto p-5 scrollbar-hide">

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, BellRing, ShieldAlert, Wifi, Database, Globe } from "lucide-react";
+import { BellRing, Wifi, Database, Globe, Moon, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -17,6 +17,7 @@ export default function MapComponent() {
   const [activeTab, setActiveTab] = useState("explorer");
   const [ewsAlert, setEwsAlert] = useState(false);
   const [reportAlert, setReportAlert] = useState(false);
+  const [mapTheme, setMapTheme] = useState<"light" | "dark">("light");
   const router = useRouter();
 
   useEffect(() => {
@@ -48,6 +49,15 @@ export default function MapComponent() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const saved = localStorage.getItem("orion_map_theme");
+    if (saved === "light" || saved === "dark") setMapTheme(saved);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("orion_map_theme", mapTheme);
+  }, [mapTheme]);
+
   return (
     <div className="h-screen w-screen flex flex-col bg-white overflow-hidden font-sans">
       {/* GLOBAL NAVIGATION HEADER */}
@@ -60,7 +70,6 @@ export default function MapComponent() {
           </div>
         </div>
 
-        {/* ALERT INDICATORS */}
         <div className="flex items-center gap-4">
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border-2 transition-all duration-500 ${ewsAlert ? 'bg-red-50 border-red-500 animate-pulse' : 'bg-slate-50 border-slate-100 opacity-40'}`}>
             <Wifi className={`w-4 h-4 ${ewsAlert ? 'text-red-600' : 'text-slate-400'}`} />
@@ -75,6 +84,20 @@ export default function MapComponent() {
               {reportAlert ? 'NEW REPORTS' : 'NO REPORTS'}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMapTheme((t) => (t === "dark" ? "light" : "dark"))}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full border-2 bg-slate-50 border-slate-100 hover:border-slate-200 transition-all"
+            title={mapTheme === "dark" ? "Mode terang" : "Mode gelap"}
+          >
+            {mapTheme === "dark" ? (
+              <Moon className="w-4 h-4 text-slate-700" />
+            ) : (
+              <Sun className="w-4 h-4 text-amber-600" />
+            )}
+            <span className="text-[9px] font-black uppercase text-slate-600">{mapTheme}</span>
+          </button>
         </div>
 
         <div className="flex bg-slate-100 p-1 rounded-2xl gap-1 border border-slate-200">
@@ -101,12 +124,12 @@ export default function MapComponent() {
 
       {/* INDEPENDENT WORKSPACES */}
       <div className="flex-1 relative h-full w-full overflow-hidden">
-        {activeTab === "explorer" && <DashboardExplorer />}
-        {activeTab === "analysis" && <DashboardAnalysis />}
-        {activeTab === "monitor" && <DashboardMonitor />}
-        {activeTab === "reports" && <DashboardReports />}
+        {activeTab === "explorer" && <DashboardExplorer mapTheme={mapTheme} />}
+        {activeTab === "analysis" && <DashboardAnalysis mapTheme={mapTheme} />}
+        {activeTab === "monitor" && <DashboardMonitor mapTheme={mapTheme} />}
+        {activeTab === "reports" && <DashboardReports mapTheme={mapTheme} />}
         {activeTab === "log" && <DisasterManagement />}
-        {activeTab === "admin" && <DashboardAdmin />}
+        {activeTab === "admin" && <DashboardAdmin mapTheme={mapTheme} />}
       </div>
     </div>
   );

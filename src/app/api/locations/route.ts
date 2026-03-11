@@ -39,7 +39,7 @@ export async function GET() {
           geometry: JSON.stringify({ type: "Point", coordinates: [lng, lat] }),
         };
       })
-      .filter((loc) => loc !== null);
+      .filter((loc: any) => loc !== null);
 
     const formattedFeatures = newFeatures.map((f: any) => {
       const geom = JSON.parse(f.geometry);

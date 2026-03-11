@@ -4,6 +4,41 @@ import { MapContainer, TileLayer, Marker, Popup, ZoomControl, useMap, ScaleContr
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
+async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return fallback;
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function toNumber(value: any): number | null {
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function getReadingsFromLive(live: any): { waterCm: number | null; vibration: number | null; tiltDeg: number | null } {
+  const hist = Array.isArray(live?.history) ? live.history : [];
+  const last = hist.length > 0 ? hist[hist.length - 1] : null;
+  if (!last || typeof last !== "object") return { waterCm: null, vibration: null, tiltDeg: null };
+
+  const waterCm = toNumber(last.waterCm ?? last.water_cm ?? last.water ?? last.levelCm ?? last.level_cm);
+  const vibration = toNumber(last.vibration ?? last.vib ?? last.vibrationLevel);
+  const tiltDeg = toNumber(last.tiltDeg ?? last.tilt_deg ?? last.tilt ?? last.slopeDeg ?? last.slope_deg);
+  return { waterCm, vibration, tiltDeg };
+}
+
+function fmtNumber(value: any, digits = 1): string {
+  const n = toNumber(value);
+  if (n === null) return "-";
+  const fixed = n.toFixed(digits);
+  return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed;
+}
+
 const Sparkline = ({ data, color, width = 200, height = 60 }: any) => {
   if (!data || data.length < 2) return null;
   const values = data.map((d: any) => d.value);
@@ -29,18 +64,27 @@ const Sparkline = ({ data, color, width = 200, height = 60 }: any) => {
   );
 };
 
-export default function DashboardMonitor() {
+export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "light" | "dark" }) {
   const [devices, setDevices] = useState<any[]>([]);
   const [stations, setStations] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [target, setTarget] = useState<[number, number] | null>(null);
   const [petaDesa, setPetaDesa] = useState<any>(null);
+  const tileUrl =
+    mapTheme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const tileAttribution =
+    mapTheme === "dark"
+      ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      : "&copy; OpenStreetMap contributors";
 
   // Ambil data detail perangkat yang sedang dipilih dari list stations, gabungkan dengan live data
   const selectedDevice = useMemo(() => {
     if (!selectedId) return null;
     const station = stations.find(s => s.id === selectedId || s.sensor_code === selectedId || s.name === selectedId);
     const live = devices.find(d => d.id === selectedId || (station && d.id === station.sensor_code));
+    const readings = live ? getReadingsFromLive(live) : { waterCm: null, vibration: null, tiltDeg: null };
     
     if (station) {
        return {
@@ -48,6 +92,7 @@ export default function DashboardMonitor() {
          sensor_code: station.sensor_code,
          type: station.type || "unknown",
          lastValue: live ? live.lastValue : 0,
+         readings,
          battery: live ? live.battery : 0,
          wifi: live ? live.wifi : 0,
          cpuTemp: live ? live.cpuTemp : 0,
@@ -62,14 +107,11 @@ export default function DashboardMonitor() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [liveRes, stationRes] = await Promise.all([
-        fetch("/sungai/api/ews/push"),
-        fetch("/sungai/api/admin/devices")
+      const [liveData, stationData] = await Promise.all([
+        fetchJsonSafe<any[]>("/sungai/api/ews/push", []),
+        fetchJsonSafe<any[]>("/sungai/api/admin/devices", []),
       ]);
-      
-      const liveData = await liveRes.json();
-      const stationData = await stationRes.json();
-      
+
       setStations(stationData);
       setDevices(liveData);
     } catch (e) {
@@ -80,9 +122,8 @@ export default function DashboardMonitor() {
   useEffect(() => {
     fetchData();
     // Fetch Peta Desa
-    fetch("/sungai/data/peta_desa.geojson")
-      .then(res => res.json())
-      .then(data => setPetaDesa(data))
+    fetchJsonSafe<any>("/sungai/data/peta_desa.geojson", null)
+      .then(data => { if (data) setPetaDesa(data); })
       .catch(err => console.error("Failed to load peta desa:", err));
 
     const timer = setInterval(fetchData, 5000); 
@@ -93,7 +134,14 @@ export default function DashboardMonitor() {
     // Check if live data exists
     const live = devices.find(x => x.id === d.sensor_code);
     const isOffline = !live;
-    const isDanger = live ? (d.type === "flood" ? live.lastValue > 200 : live.lastValue > 10) : false;
+    const readings = live ? getReadingsFromLive(live) : { waterCm: null, vibration: null, tiltDeg: null };
+    const isDanger = live
+      ? (d.type === "flood"
+          ? ((readings.waterCm ?? live.lastValue) > 200)
+          : d.type === "landslide"
+            ? ((readings.tiltDeg ?? live.lastValue) > 20 || (readings.vibration !== null && readings.vibration > 15))
+            : live.lastValue > 10)
+      : false;
     
     const color = isOffline ? '#94a3b8' : (isDanger ? '#ef4444' : '#10b981');
     const iconFile =
@@ -171,6 +219,11 @@ export default function DashboardMonitor() {
               {stations.length === 0 ? <p className="text-center p-10 text-[10px] italic opacity-40">No devices configured...</p> : 
                 stations.map((s: any) => {
                   const live = devices.find(d => d.id === s.sensor_code);
+                  const readings = live ? getReadingsFromLive(live) : { waterCm: null, vibration: null, tiltDeg: null };
+                  const parts: string[] = [];
+                  if (readings.waterCm !== null) parts.push(`AIR: ${fmtNumber(readings.waterCm)}cm`);
+                  if (readings.vibration !== null) parts.push(`GETAR: ${fmtNumber(readings.vibration)}`);
+                  if (readings.tiltDeg !== null) parts.push(`MIRING: ${fmtNumber(readings.tiltDeg)}°`);
                   return (
                     <button key={s.id} onClick={() => { setSelectedId(s.sensor_code); setTarget(getDevicePosition(s)); }} className="w-full text-left p-3 rounded-xl border border-slate-100 hover:border-green-500 hover:bg-green-50 transition-all mb-2">
                       <div className="flex items-center gap-2">
@@ -179,7 +232,7 @@ export default function DashboardMonitor() {
                         {live && <span className="ml-auto text-[9px] font-black text-slate-400">{live.wifi} dBm</span>}
                       </div>
                       <div className="mt-2 text-[9px] font-bold text-slate-400 uppercase">
-                        {live ? `VALUE: ${live.lastValue} • BAT: ${live.battery}%` : 'OFFLINE / NO SIGNAL'}
+                        {live ? `${parts.length ? parts.join(" • ") : `VALUE: ${fmtNumber(live.lastValue)}`} • BAT: ${live.battery}%` : 'OFFLINE / NO SIGNAL'}
                       </div>
                     </button>
                   );
@@ -243,8 +296,22 @@ export default function DashboardMonitor() {
                       <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl"><i className={`fa-solid ${selectedDevice.type==="flood"?"fa-water":"fa-mountain-set"}`}></i></div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 border-t border-white/20 pt-3">
-                      <div className="bg-white/10 p-2 rounded-lg text-center"><p className="text-[7px] uppercase font-black opacity-70 mb-1">Live Sensor</p><p className="text-sm font-black">{selectedDevice.lastValue}</p></div>
-                      <div className="bg-white/10 p-2 rounded-lg text-center"><p className="text-[7px] uppercase font-black opacity-70 mb-1">Battery</p><p className="text-sm font-black">{selectedDevice.battery}%</p></div>
+                      <div className="bg-white/10 p-2 rounded-lg text-center">
+                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Ketinggian Air</p>
+                        <p className="text-sm font-black">{toNumber(selectedDevice.readings?.waterCm) !== null ? `${fmtNumber(selectedDevice.readings?.waterCm)} cm` : "-"}</p>
+                      </div>
+                      <div className="bg-white/10 p-2 rounded-lg text-center">
+                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Getaran</p>
+                        <p className="text-sm font-black">{toNumber(selectedDevice.readings?.vibration) !== null ? fmtNumber(selectedDevice.readings?.vibration) : "-"}</p>
+                      </div>
+                      <div className="bg-white/10 p-2 rounded-lg text-center">
+                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Kemiringan</p>
+                        <p className="text-sm font-black">{toNumber(selectedDevice.readings?.tiltDeg) !== null ? `${fmtNumber(selectedDevice.readings?.tiltDeg)}°` : "-"}</p>
+                      </div>
+                      <div className="bg-white/10 p-2 rounded-lg text-center">
+                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Battery</p>
+                        <p className="text-sm font-black">{selectedDevice.battery}%</p>
+                      </div>
                     </div>
                   </div>
 
@@ -276,7 +343,7 @@ export default function DashboardMonitor() {
       <main className="flex-1 relative h-full">
         <MapContainer center={[-7.36, 109.68]} zoom={11} maxBounds={[[-7.7, 109.2], [-7.0, 110.1]]} className="h-full w-full" zoomControl={false}>
           <ZoomControl position="topright" /><ScaleControl position="bottomright" />
-          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <TileLayer url={tileUrl} attribution={tileAttribution} />
           <FlyTo target={target} />
           {petaDesa && (
             <GeoJSON 

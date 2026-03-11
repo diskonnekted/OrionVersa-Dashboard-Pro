@@ -10,6 +10,18 @@ import {
   TrendingUp, Mountain, Map as MapIcon, Droplets, Ruler
 } from "lucide-react";
 
+async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return fallback;
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 const TOOLS = [
   { id: "stats", title: "Profil Risiko Desa", icon: "fa-chart-pie", desc: "Statistik bencana & kerentanan per desa.", type: "Micro Analysis" },
   { id: "infra_vulnerability", title: "Kerentanan Infrastruktur", icon: "fa-road-barrier", desc: "Cek jalan & gedung di zona bahaya.", type: "Intersection" },
@@ -29,7 +41,7 @@ const DISASTER_MAP: Record<string, { color: string, icon: string }> = {
   "Gempa Bumi": { color: "#f59e0b", icon: "fa-house-crack" }
 };
 
-export default function DashboardAnalysis() {
+export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "light" | "dark" }) {
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [data, setData] = useState<Record<string, any>>({});
   const [vulnerableRoads, setVulnerableRoads] = useState<any | null>(null);
@@ -51,6 +63,14 @@ export default function DashboardAnalysis() {
   const [showRiverAreas, setShowRiverAreas] = useState(false);
   const stopRef = useRef(false);
   const activeToolRef = useRef(activeTool);
+  const tileUrl =
+    mapTheme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const tileAttribution =
+    mapTheme === "dark"
+      ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      : "&copy; OpenStreetMap contributors";
 
   const hotspotValueById = useMemo(() => {
     const map = new Map<number, number>();
@@ -71,7 +91,7 @@ export default function DashboardAnalysis() {
     });
     fetch("/sungai/data/KAB. BANJARNEGARA/sungai").then(r=>r.json()).then(d=>setData(p=>({...p, "sungai_line": d}))).catch(()=>{});
     fetch("/sungai/data/KAB. BANJARNEGARA/sungai_area.geojson").then(r=>r.json()).then(d=>setData(p=>({...p, "sungai_area": d}))).catch(()=>{});
-    fetch("/sungai/api/locations").then(r=>r.json()).then(d=>setData(p=>({...p, "dynamic": d})));
+    fetchJsonSafe<any[]>("/sungai/api/locations", []).then(d => setData(p => ({ ...p, dynamic: d })));
   }, []);
 
   const handleVillageClick = async (feature: any) => {
@@ -390,7 +410,7 @@ export default function DashboardAnalysis() {
 
       <main className="flex-1 relative bg-slate-100">
         <MapContainer center={[-7.36, 109.68]} zoom={11} maxBounds={[[-7.7, 109.2], [-7.0, 110.1]]} className="h-full w-full" zoomControl={false}>
-          <ZoomControl position="topright" /><ScaleControl position="bottomright" /><TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <ZoomControl position="topright" /><ScaleControl position="bottomright" /><TileLayer url={tileUrl} attribution={tileAttribution} />
           
           {showRiverLines && data["sungai_line"] && <GeoJSON data={data["sungai_line"]} style={() => ({ color: "#3b82f6", weight: 1.5, opacity: 0.8, smoothFactor: 0, noClip: true })} />}
           {showRiverAreas && data["sungai_area"] && <GeoJSON data={data["sungai_area"]} style={() => ({ color: "#0ea5e9", fillColor: "#0ea5e9", fillOpacity: 0.5, weight: 0 })} />}

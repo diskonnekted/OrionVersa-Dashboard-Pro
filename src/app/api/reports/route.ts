@@ -6,7 +6,7 @@ export async function GET() {
     const reports = await prisma.publicReport.findMany({
       orderBy: { timestamp: 'desc' }
     });
-    const parsedReports = reports.map(r => ({
+    const parsedReports = (reports as any[]).map((r: any) => ({
       ...r,
       verif: typeof r.verif === 'string' ? JSON.parse(r.verif) : r.verif
     }));
