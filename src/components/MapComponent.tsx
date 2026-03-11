@@ -5,6 +5,26 @@ import { BellRing, Wifi, Database, Globe, Moon, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
+  try {
+    const hasQuery = url.includes("?");
+    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
+    const res = await fetch(urlWithBuster, {
+      cache: "no-store",
+      headers: {
+        pragma: "no-cache",
+        "cache-control": "no-cache",
+      },
+    });
+    if (!res.ok) return fallback;
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("json")) return fallback;
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 // Lazy load komponen dashboard agar initial load cepat
 const DashboardExplorer = dynamic(() => import("./DashboardExplorer"), { ssr: false });
 const DashboardAnalysis = dynamic(() => import("./DashboardAnalysis"), { ssr: false });
@@ -31,14 +51,12 @@ export default function MapComponent() {
     const checkAlerts = async () => {
       try {
         // 1. Check EWS Danger Signals
-        const ewsRes = await fetch("/sungai/api/ews/push");
-        const ewsData = await ewsRes.json();
+        const ewsData = await fetchJsonSafe<any[]>("/sungai/api/ews/push", []);
         const hasDanger = ewsData.some((d: any) => d.type === 'flood' ? d.lastValue > 200 : d.lastValue > 15);
         setEwsAlert(hasDanger);
 
         // 2. Check Unvalidated Reports
-        const res = await fetch("/sungai/api/reports");
-        const reports = await res.json();
+        const reports = await fetchJsonSafe<any[]>("/sungai/api/reports", []);
         const hasNewReport = reports.some((r: any) => !r.isValidated);
         setReportAlert(hasNewReport);
       } catch (e) {}

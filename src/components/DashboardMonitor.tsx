@@ -6,10 +6,18 @@ import L from "leaflet";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
   try {
-    const res = await fetch(url);
+    const hasQuery = url.includes("?");
+    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
+    const res = await fetch(urlWithBuster, {
+      cache: "no-store",
+      headers: {
+        pragma: "no-cache",
+        "cache-control": "no-cache",
+      },
+    });
     if (!res.ok) return fallback;
     const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("application/json")) return fallback;
+    if (!contentType.includes("json")) return fallback;
     return (await res.json()) as T;
   } catch {
     return fallback;
@@ -19,6 +27,21 @@ async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
 function toNumber(value: any): number | null {
   const num = typeof value === "number" ? value : Number(value);
   return Number.isFinite(num) ? num : null;
+}
+
+function getEwsIconFilename(type: any, description: any): string {
+  let customIcon: string | null = null;
+  try {
+    const meta = JSON.parse(description || "{}");
+    if (meta?.icon && String(meta.icon).includes(".svg")) customIcon = String(meta.icon);
+  } catch {}
+
+  if (customIcon) return customIcon.split("/").pop() || customIcon;
+
+  const t = String(type || "").toLowerCase();
+  if (t === "flood") return "simple-water-level-station-svgrepo-com.svg";
+  if (t === "landslide") return "warning-steep-slope-failure-landslide-svgrepo-com.svg";
+  return "wireless-early-warning-broadcast-station-svgrepo-com.svg";
 }
 
 function getReadingsFromLive(live: any): { waterCm: number | null; vibration: number | null; tiltDeg: number | null } {
@@ -90,6 +113,7 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
        return {
          id: station.name,
          sensor_code: station.sensor_code,
+         description: station.description,
          type: station.type || "unknown",
          lastValue: live ? live.lastValue : 0,
          readings,
@@ -293,7 +317,13 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                   <div className="p-4 rounded-2xl shadow-lg text-white bg-indigo-600 space-y-3">
                     <div className="flex justify-between items-start">
                       <div><h3 className="font-black text-sm uppercase leading-none">{selectedDevice.id}</h3><p className="text-[9px] font-bold opacity-80 mt-1 uppercase italic">{selectedDevice.type}</p></div>
-                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl"><i className={`fa-solid ${selectedDevice.type==="flood"?"fa-water":"fa-mountain-set"}`}></i></div>
+                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                        <img
+                          src={`/sungai/svg/${getEwsIconFilename(selectedDevice.type, selectedDevice.description)}`}
+                          className="w-5 h-5"
+                          onError={(e: any) => { e.currentTarget.src = "/sungai/svg/wireless-early-warning-broadcast-station-svgrepo-com.svg"; }}
+                        />
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 border-t border-white/20 pt-3">
                       <div className="bg-white/10 p-2 rounded-lg text-center">

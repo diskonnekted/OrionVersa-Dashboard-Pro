@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
+const NO_STORE_HEADERS = {
+  "cache-control": "no-store, max-age=0",
+  pragma: "no-cache",
+};
+
 function toNumber(value: any): number | null {
   const num = typeof value === "number" ? value : Number(value);
   return Number.isFinite(num) ? num : null;
@@ -39,7 +44,7 @@ export async function POST(request: Request) {
     let history: any = existingNode ? existingNode.history : [];
     if (typeof history === "string") history = JSON.parse(history);
 
-    const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     const primary = pickPrimaryValue(type, value, sensors);
     const nextEntry: any = { time: timeStr, value: primary ?? toNumber(value) ?? 0 };
     if (sensors && typeof sensors === "object") Object.assign(nextEntry, sensors);
@@ -68,10 +73,10 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
   } catch (e: any) {
     console.error("EWS API Error:", e.message);
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ error: e.message }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
 
@@ -95,9 +100,9 @@ export async function GET() {
       ...n,
       history: typeof n.history === "string" ? JSON.parse(n.history) : n.history
     }));
-    return NextResponse.json(parsedData);
+    return NextResponse.json(parsedData, { headers: NO_STORE_HEADERS });
   } catch (e: any) {
     console.error("EWS API Error:", e.message);
-    return NextResponse.json([]);
+    return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }
