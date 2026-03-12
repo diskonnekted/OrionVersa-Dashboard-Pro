@@ -6,8 +6,8 @@
 // KONFIGURASI PERANGKAT (DIGENERATE OTOMATIS)
 const char* WIFI_SSID = "NAMA_WIFI_ANDA";
 const char* WIFI_PASS = "PASSWORD_WIFI_ANDA";
-const char* SERVER_URL = "{{SERVER_URL}}?id={{SENSOR_CODE}}";
-const char* DEVICE_ID = "{{SENSOR_CODE}}";
+const char* DEVICE_ID = "EWS-VL53-MPU-001";
+const char* SERVER_URL = "https://orionversapro.vercel.app/sungai/api/ews/snapshot?id=EWS-VL53-MPU-001";
 
 // PIN DEFINITION FOR AI-THINKER MODEL
 #define PWDN_GPIO_NUM     32
@@ -102,6 +102,9 @@ void loop() {
 
     http.end();
     esp_camera_fb_return(fb);
+  } else {
+    WiFi.reconnect();
+    delay(1000);
   }
 
   delay(30000);

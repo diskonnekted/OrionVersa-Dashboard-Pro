@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { MapContainer, TileLayer, Marker, Popup, ZoomControl, useMap, ScaleControl, GeoJSON } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, ZoomControl, useMap, ScaleControl, GeoJSON, LayersControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
@@ -98,6 +98,14 @@ function fmtNumber(value: any, digits = 1): string {
   return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed;
 }
 
+function getTrendTitle(type: any): string {
+  const t = String(type || "").toLowerCase();
+  if (t === "flood") return "Trend Ketinggian Air (cm)";
+  if (t === "landslide") return "Trend Kemiringan Lereng (°)";
+  if (t === "quake") return "Trend Getaran";
+  return "Trend Nilai Sensor";
+}
+
 const Sparkline = ({ data, color, width = 200, height = 60 }: any) => {
   if (!data || data.length < 2) return null;
   const values = data.map((d: any) => d.value);
@@ -137,6 +145,14 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
     mapTheme === "dark"
       ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
       : "&copy; OpenStreetMap contributors";
+  const gibsDate = useMemo(() => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }, []);
+  const gibsAttribution = '&copy; <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noreferrer">NASA GIBS</a>';
+  const gibsModisTrueColorUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${gibsDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg`;
+  const gibsImergRainRateUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${gibsDate}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
 
   // Ambil data detail perangkat yang sedang dipilih dari list stations, gabungkan dengan live data
   const selectedDevice = useMemo(() => {
@@ -360,13 +376,14 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl shadow-lg text-white bg-indigo-600 space-y-3">
+                  <div className="p-4 rounded-2xl shadow-lg text-white bg-gradient-to-br from-indigo-700 to-blue-700 space-y-3">
                     <div className="flex justify-between items-start">
                       <div><h3 className="font-black text-sm uppercase leading-none">{selectedDevice.id}</h3><p className="text-[9px] font-bold opacity-80 mt-1 uppercase italic">{selectedDevice.type}</p></div>
-                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center">
                         <img
                           src={`/sungai/svg/${getEwsIconFilename(selectedDevice.type, selectedDevice.description, selectedDevice.icon)}`}
-                          className="w-5 h-5"
+                          className="w-5 h-5 drop-shadow-sm"
+                          style={{ filter: "brightness(0) invert(1)" }}
                           onError={(e: any) => { e.currentTarget.src = "/sungai/svg/wireless-early-warning-broadcast-station-svgrepo-com.svg"; }}
                         />
                       </div>
@@ -461,7 +478,7 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                   </div>
 
                   <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm space-y-3">
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Live Trend</h4>
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">{getTrendTitle(selectedDevice.type)}</h4>
                     <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 h-20 flex items-center"><Sparkline data={selectedDevice.history} color="#6366f1" /></div>
                   </div>
                 </>
@@ -492,6 +509,14 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
               <Popup><div className="text-[10px] font-black uppercase">{s.name} ({s.sensor_code})</div></Popup>
             </Marker>
           ))}
+          <LayersControl position="topleft">
+            <LayersControl.Overlay name={`NASA GIBS: True Color (${gibsDate})`}>
+              <TileLayer url={gibsModisTrueColorUrl} attribution={gibsAttribution} opacity={0.9} crossOrigin maxZoom={18} maxNativeZoom={9} />
+            </LayersControl.Overlay>
+            <LayersControl.Overlay name={`NASA GIBS: Curah Hujan IMERG (${gibsDate})`}>
+              <TileLayer url={gibsImergRainRateUrl} attribution={gibsAttribution} opacity={0.6} crossOrigin maxZoom={18} maxNativeZoom={6} />
+            </LayersControl.Overlay>
+          </LayersControl>
         </MapContainer>
       </main>
     </div>

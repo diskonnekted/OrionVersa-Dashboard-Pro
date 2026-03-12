@@ -258,7 +258,26 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
 
   const startCreate = () => {
     setIsEditing(true); setSelected(null); setDrawingPoints([]);
-    setFormData(activeTab === "reports" ? { name: "ADMIN", type: "Longsor", district: "Banjarnegara", village: "", address: "", desc: "" } : { name: "", type: "Point", category: "tempat" });
+    if (activeTab === "reports") {
+      setFormData({ name: "ADMIN", type: "Longsor", district: "Banjarnegara", village: "", address: "", desc: "" });
+      return;
+    }
+    if (activeTab === "devices") {
+      setFormData({
+        name: "",
+        location: "",
+        sensor_code: "",
+        is_ews: true,
+        type: "Longsor",
+        status: "aktif",
+        icon: "/sungai/svg/wireless-early-warning-broadcast-station-svgrepo-com.svg",
+        color: "#10b981",
+        description: "",
+        sensorsShown: undefined,
+      });
+      return;
+    }
+    setFormData({ name: "", type: "Point", category: "tempat" });
   };
 
   const startEdit = (item: any) => {
@@ -274,6 +293,7 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
   };
 
   const [formData, setFormData] = useState<any>({});
+  const isEwsSelected = formData?.is_ews !== false;
 
   const generateSerial = () => {
     const type = formData.type || "Longsor";
@@ -286,7 +306,10 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
     const type = formData.type;
     let file = "";
     if (type === "Banjir") file = "ews_banjir_esp32.ino";
-    else if (type === "Longsor") file = "ews_longsor_esp32wrover.ino";
+    else if (type === "Longsor") {
+      const sensors = Array.isArray((formData as any).sensorsShown) ? (formData as any).sensorsShown : [];
+      file = sensors.includes("gps") ? "ews_longsor_gps_esp32devkit30pin.ino" : "ews_longsor_esp32wrover.ino";
+    }
     else if (type === "Gempa Bumi") file = "ews_gempa_esp8266/ews_gempa_esp8266.ino";
     else if (type === "CCTV") file = "ews_cctv_esp32cam.ino";
     
@@ -337,7 +360,8 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
           desc: formData.description || "",
           icon: formData.icon,
           color: formData.color,
-          is_ews: formData.is_ews
+          is_ews: formData.is_ews,
+          sensorsShown: formData.sensorsShown
         });
       }
       
@@ -526,7 +550,7 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
                      {/* EWS Toggle / Dropdown */}
                      <div>
                        <label className="text-[9px] font-black text-slate-400 uppercase mb-1 block">Kategori Perangkat</label>
-                       <select value={formData.is_ews ? "ews" : "non_ews"} onChange={e => setFormData({...formData, is_ews: e.target.value === "ews"})} className="w-full p-3 bg-slate-50 rounded-xl text-xs font-bold text-slate-900 border-2">
+                       <select value={isEwsSelected ? "ews" : "non_ews"} onChange={e => setFormData({ ...formData, is_ews: e.target.value === "ews" })} className="w-full p-3 bg-slate-50 rounded-xl text-xs font-bold text-slate-900 border-2">
                          <option value="ews">Early Warning System (EWS)</option>
                          <option value="non_ews">Perangkat Umum (Non-EWS)</option>
                        </select>
@@ -535,7 +559,22 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
                      {/* Jenis EWS */}
                      <div>
                         <label className="text-[9px] font-black text-slate-400 uppercase mb-1 block">Jenis Perangkat / EWS</label>
-                        <select value={formData.type || "Longsor"} onChange={e => setFormData({...formData, type: e.target.value})} className="w-full p-3 bg-slate-50 rounded-xl text-xs font-bold text-slate-900 border-2">
+                        <select
+                          value={formData.type || "Longsor"}
+                          onChange={e => {
+                            const nextType = e.target.value;
+                            const hasSensors = Array.isArray((formData as any).sensorsShown) && (formData as any).sensorsShown.length > 0;
+                            let preset: string[] | undefined = undefined;
+                            if (!hasSensors) {
+                              if (nextType === "Banjir") preset = ["water", "gps"];
+                              else if (nextType === "Longsor") preset = ["tilt", "vibration", "gps"];
+                              else if (nextType === "Gempa Bumi") preset = ["vibration", "gps"];
+                              else preset = ["gps"];
+                            }
+                            setFormData({ ...formData, type: nextType, sensorsShown: preset ?? (formData as any).sensorsShown });
+                          }}
+                          className="w-full p-3 bg-slate-50 rounded-xl text-xs font-bold text-slate-900 border-2"
+                        >
                            {Object.keys(DISASTER_MAP).map(k => <option key={k} value={k}>{k}</option>)}
                            <option value="CCTV">CCTV</option>
                            <option value="Sirine">Sirine</option>
@@ -550,6 +589,44 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
                            <option value="Lainnya">Lainnya</option>
                          </select>
                      </div>
+
+                     {isEwsSelected && (
+                     <div>
+                        <label className="text-[9px] font-black text-slate-400 uppercase mb-1 block">Sensor Ditampilkan (Card Monitor)</label>
+                        <div className="p-3 bg-slate-50 rounded-xl border-2 space-y-2">
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { id: "water", label: "Ketinggian Air" },
+                              { id: "vibration", label: "Getaran" },
+                              { id: "tilt", label: "Kemiringan" },
+                              { id: "gps", label: "GPS" },
+                            ].map((s) => {
+                              const active = Array.isArray((formData as any).sensorsShown) && (formData as any).sensorsShown.includes(s.id);
+                              return (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const cur = Array.isArray((formData as any).sensorsShown) ? (formData as any).sensorsShown : [];
+                                    const next = cur.includes(s.id) ? cur.filter((x: any) => x !== s.id) : [...cur, s.id];
+                                    setFormData({ ...(formData as any), sensorsShown: next.length ? next : undefined });
+                                  }}
+                                  className={`px-3 py-2 rounded-lg text-[9px] font-black uppercase border transition-all ${active ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"}`}
+                                >
+                                  {s.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <p className="text-[9px] font-bold text-slate-500">Jika kosong, aplikasi menampilkan sensor yang ada datanya.</p>
+                            <button type="button" onClick={() => setFormData({ ...(formData as any), sensorsShown: undefined })} className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-[9px] font-black uppercase text-slate-600 hover:border-slate-300">
+                              Auto
+                            </button>
+                          </div>
+                        </div>
+                     </div>
+                     )}
 
                      {/* Seri EWS */}
                      <div>

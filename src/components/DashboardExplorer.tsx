@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer, GeoJSON, LayersControl, useMap, ScaleControl, Marker, Popup, Polyline, Polygon, ImageOverlay } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import "leaflet/dist/leaflet.css";
@@ -117,6 +117,14 @@ export default function DashboardExplorer({ mapTheme = "light" }: { mapTheme?: "
     mapTheme === "dark"
       ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
       : "&copy; OpenStreetMap contributors";
+  const gibsDate = useMemo(() => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }, []);
+  const gibsAttribution = '&copy; <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noreferrer">NASA GIBS</a>';
+  const gibsModisTrueColorUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${gibsDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg`;
+  const gibsImergRainRateUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${gibsDate}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
 
   useEffect(() => { fetch("/sungai/data/batas-admin.geojson").then(r=>r.json()).then(d=>setBoundary(d)).catch(()=>{}); }, []);
 
@@ -587,9 +595,15 @@ export default function DashboardExplorer({ mapTheme = "light" }: { mapTheme?: "
 
           {/* CONTROLS AT THE END */}
           <ScaleControl position="bottomright" />
-          <LayersControl position="topright">
+          <LayersControl position="topleft">
             <LayersControl.Overlay name="Satelit">
               <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+            </LayersControl.Overlay>
+            <LayersControl.Overlay name={`NASA GIBS: True Color (${gibsDate})`}>
+              <TileLayer url={gibsModisTrueColorUrl} attribution={gibsAttribution} opacity={0.9} crossOrigin maxZoom={18} maxNativeZoom={9} />
+            </LayersControl.Overlay>
+            <LayersControl.Overlay name={`NASA GIBS: Curah Hujan IMERG (${gibsDate})`}>
+              <TileLayer url={gibsImergRainRateUrl} attribution={gibsAttribution} opacity={0.6} crossOrigin maxZoom={18} maxNativeZoom={6} />
             </LayersControl.Overlay>
           </LayersControl>
         </MapContainer>
