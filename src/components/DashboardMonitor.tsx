@@ -29,7 +29,16 @@ function toNumber(value: any): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
-function getEwsIconFilename(type: any, description: any): string {
+function isValidLatLng(pair: { lat: number | null; lng: number | null }): pair is { lat: number; lng: number } {
+  if (pair.lat === null || pair.lng === null) return false;
+  if (!Number.isFinite(pair.lat) || !Number.isFinite(pair.lng)) return false;
+  if (pair.lat < -90 || pair.lat > 90) return false;
+  if (pair.lng < -180 || pair.lng > 180) return false;
+  return true;
+}
+
+function getEwsIconFilename(type: any, description: any, icon?: any): string {
+  if (icon && String(icon).includes(".svg")) return String(icon).split("/").pop() || String(icon);
   let customIcon: string | null = null;
   try {
     const meta = JSON.parse(description || "{}");
@@ -53,6 +62,33 @@ function getReadingsFromLive(live: any): { waterCm: number | null; vibration: nu
   const vibration = toNumber(last.vibration ?? last.vib ?? last.vibrationLevel);
   const tiltDeg = toNumber(last.tiltDeg ?? last.tilt_deg ?? last.tilt ?? last.slopeDeg ?? last.slope_deg);
   return { waterCm, vibration, tiltDeg };
+}
+
+function getGpsFromLive(live: any): { lat: number | null; lng: number | null; altM: number | null; sats: number | null; hdop: number | null; speedKmh: number | null } {
+  const hist = Array.isArray(live?.history) ? live.history : [];
+  const last = hist.length > 0 ? hist[hist.length - 1] : null;
+  if (!last || typeof last !== "object") return { lat: null, lng: null, altM: null, sats: null, hdop: null, speedKmh: null };
+
+  const g = (last.gps && typeof last.gps === "object") ? last.gps : null;
+
+  const lat = toNumber((g?.lat ?? g?.latitude) ?? (last.lat ?? last.latitude));
+  const lng = toNumber((g?.lng ?? g?.lon ?? g?.longitude) ?? (last.lng ?? last.lon ?? last.longitude));
+  const altM = toNumber((g?.altM ?? g?.alt ?? g?.altitude) ?? (last.altM ?? last.alt ?? last.altitude));
+  const sats = toNumber((g?.sats ?? g?.satellites) ?? (last.sats ?? last.satellites));
+  const hdop = toNumber((g?.hdop ?? g?.accuracy) ?? (last.hdop ?? last.accuracy));
+  const speedKmhDirect = toNumber((g?.speedKmh ?? g?.speed) ?? (last.speedKmh ?? last.speed));
+  const speedMps = toNumber((g?.speedMps ?? g?.spd_mps) ?? (last.speedMps ?? last.spd_mps));
+  const speedKmh = speedKmhDirect !== null ? speedKmhDirect : (speedMps !== null ? (speedMps * 3.6) : null);
+
+  return { lat, lng, altM, sats, hdop, speedKmh };
+}
+
+function getSensorsShownFromDescription(description: any): string[] | null {
+  try {
+    const meta = JSON.parse(description || "{}");
+    if (Array.isArray(meta?.sensorsShown) && meta.sensorsShown.length > 0) return meta.sensorsShown.map((x: any) => String(x));
+  } catch {}
+  return null;
 }
 
 function fmtNumber(value: any, digits = 1): string {
@@ -108,15 +144,22 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
     const station = stations.find(s => s.id === selectedId || s.sensor_code === selectedId || s.name === selectedId);
     const live = devices.find(d => d.id === selectedId || (station && d.id === station.sensor_code));
     const readings = live ? getReadingsFromLive(live) : { waterCm: null, vibration: null, tiltDeg: null };
+    const gps = live ? getGpsFromLive(live) : { lat: null, lng: null, altM: null, sats: null, hdop: null, speedKmh: null };
     
     if (station) {
+       const sensorsShown = (Array.isArray((station as any).sensorsShown) && (station as any).sensorsShown.length > 0)
+         ? (station as any).sensorsShown
+         : getSensorsShownFromDescription((station as any).description);
        return {
          id: station.name,
          sensor_code: station.sensor_code,
          description: station.description,
+         icon: (station as any).icon,
          type: station.type || "unknown",
          lastValue: live ? live.lastValue : 0,
          readings,
+         gps,
+         sensorsShown,
          battery: live ? live.battery : 0,
          wifi: live ? live.wifi : 0,
          cpuTemp: live ? live.cpuTemp : 0,
@@ -218,6 +261,9 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
   };
 
   const getDevicePosition = (station: any): [number, number] => {
+    const live = devices.find((d: any) => d.id === station?.sensor_code);
+    const gps = live ? getGpsFromLive(live) : { lat: null, lng: null };
+    if (isValidLatLng(gps)) return [gps.lat, gps.lng];
     if (station && station.latitude && station.longitude) return [station.latitude, station.longitude];
     return [-7.36, 109.68];
   };
@@ -319,31 +365,86 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                       <div><h3 className="font-black text-sm uppercase leading-none">{selectedDevice.id}</h3><p className="text-[9px] font-bold opacity-80 mt-1 uppercase italic">{selectedDevice.type}</p></div>
                       <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
                         <img
-                          src={`/sungai/svg/${getEwsIconFilename(selectedDevice.type, selectedDevice.description)}`}
+                          src={`/sungai/svg/${getEwsIconFilename(selectedDevice.type, selectedDevice.description, selectedDevice.icon)}`}
                           className="w-5 h-5"
                           onError={(e: any) => { e.currentTarget.src = "/sungai/svg/wireless-early-warning-broadcast-station-svgrepo-com.svg"; }}
                         />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 border-t border-white/20 pt-3">
-                      <div className="bg-white/10 p-2 rounded-lg text-center">
-                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Ketinggian Air</p>
-                        <p className="text-sm font-black">{toNumber(selectedDevice.readings?.waterCm) !== null ? `${fmtNumber(selectedDevice.readings?.waterCm)} cm` : "-"}</p>
-                      </div>
-                      <div className="bg-white/10 p-2 rounded-lg text-center">
-                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Getaran</p>
-                        <p className="text-sm font-black">{toNumber(selectedDevice.readings?.vibration) !== null ? fmtNumber(selectedDevice.readings?.vibration) : "-"}</p>
-                      </div>
-                      <div className="bg-white/10 p-2 rounded-lg text-center">
-                        <p className="text-[7px] uppercase font-black opacity-70 mb-1">Kemiringan</p>
-                        <p className="text-sm font-black">{toNumber(selectedDevice.readings?.tiltDeg) !== null ? `${fmtNumber(selectedDevice.readings?.tiltDeg)}°` : "-"}</p>
-                      </div>
+                      {(selectedDevice.sensorsShown
+                        ? selectedDevice.sensorsShown.includes("water")
+                        : (toNumber(selectedDevice.readings?.waterCm) !== null || (String(selectedDevice.type || "").toLowerCase() === "flood" && toNumber(selectedDevice.lastValue) !== null))) && (
+                        <div className="bg-white/10 p-2 rounded-lg text-center">
+                          <p className="text-[7px] uppercase font-black opacity-70 mb-1">Ketinggian Air</p>
+                          <p className="text-sm font-black">
+                            {toNumber(selectedDevice.readings?.waterCm) !== null
+                              ? `${fmtNumber(selectedDevice.readings?.waterCm)} cm`
+                              : `${fmtNumber(selectedDevice.lastValue)} cm`}
+                          </p>
+                        </div>
+                      )}
+                      {(selectedDevice.sensorsShown ? selectedDevice.sensorsShown.includes("vibration") : toNumber(selectedDevice.readings?.vibration) !== null) && (
+                        <div className="bg-white/10 p-2 rounded-lg text-center">
+                          <p className="text-[7px] uppercase font-black opacity-70 mb-1">Getaran</p>
+                          <p className="text-sm font-black">{toNumber(selectedDevice.readings?.vibration) !== null ? fmtNumber(selectedDevice.readings?.vibration) : "-"}</p>
+                        </div>
+                      )}
+                      {(selectedDevice.sensorsShown ? selectedDevice.sensorsShown.includes("tilt") : toNumber(selectedDevice.readings?.tiltDeg) !== null) && (
+                        <div className="bg-white/10 p-2 rounded-lg text-center">
+                          <p className="text-[7px] uppercase font-black opacity-70 mb-1">Kemiringan</p>
+                          <p className="text-sm font-black">{toNumber(selectedDevice.readings?.tiltDeg) !== null ? `${fmtNumber(selectedDevice.readings?.tiltDeg)}°` : "-"}</p>
+                        </div>
+                      )}
                       <div className="bg-white/10 p-2 rounded-lg text-center">
                         <p className="text-[7px] uppercase font-black opacity-70 mb-1">Battery</p>
                         <p className="text-sm font-black">{selectedDevice.battery}%</p>
                       </div>
                     </div>
                   </div>
+
+                  {(() => {
+                    const showGps = selectedDevice.sensorsShown ? selectedDevice.sensorsShown.includes("gps") : (toNumber(selectedDevice.gps?.lat) !== null && toNumber(selectedDevice.gps?.lng) !== null);
+                    if (!showGps) return null;
+                    return (
+                      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-2">GPS</h4>
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-center gap-3">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-500 text-[10px]"><i className="fa-solid fa-location-crosshairs"></i></div>
+                              <div>
+                                <p className="text-[7px] font-black text-slate-400 uppercase leading-none">Koordinat</p>
+                                <p className="text-[10px] font-mono font-bold text-slate-700">
+                                  {toNumber(selectedDevice.gps?.lat) !== null && toNumber(selectedDevice.gps?.lng) !== null
+                                    ? `${fmtNumber(selectedDevice.gps?.lat, 6)}, ${fmtNumber(selectedDevice.gps?.lng, 6)}`
+                                    : "-"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-[7px] font-black text-slate-400 uppercase leading-none">Satelit</p>
+                              <p className="text-[10px] font-black text-slate-700">{toNumber(selectedDevice.gps?.sats) !== null ? fmtNumber(selectedDevice.gps?.sats, 0) : "-"}</p>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-3">
+                            <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 text-center">
+                              <p className="text-[7px] font-black text-slate-400 uppercase">Alt</p>
+                              <p className="text-[10px] font-black text-slate-700">{toNumber(selectedDevice.gps?.altM) !== null ? `${fmtNumber(selectedDevice.gps?.altM)} m` : "-"}</p>
+                            </div>
+                            <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 text-center">
+                              <p className="text-[7px] font-black text-slate-400 uppercase">HDOP</p>
+                              <p className="text-[10px] font-black text-slate-700">{toNumber(selectedDevice.gps?.hdop) !== null ? fmtNumber(selectedDevice.gps?.hdop, 1) : "-"}</p>
+                            </div>
+                            <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 text-center">
+                              <p className="text-[7px] font-black text-slate-400 uppercase">Speed</p>
+                              <p className="text-[10px] font-black text-slate-700">{toNumber(selectedDevice.gps?.speedKmh) !== null ? `${fmtNumber(selectedDevice.gps?.speedKmh)} km/h` : "-"}</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm space-y-3">
                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-2">System Diagnostics</h4>
