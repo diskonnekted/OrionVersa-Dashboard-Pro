@@ -1,6 +1,8 @@
 node_modules
 .next
 .env
+.env.*
+.localdata/
 *.log
 public/data/ews_live.json
 public/data/cache_landslide.json

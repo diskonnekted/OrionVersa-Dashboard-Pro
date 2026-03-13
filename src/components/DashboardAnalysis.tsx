@@ -12,10 +12,18 @@ import {
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
   try {
-    const res = await fetch(url);
+    const hasQuery = url.includes("?");
+    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
+    const res = await fetch(urlWithBuster, {
+      cache: "no-store",
+      headers: {
+        pragma: "no-cache",
+        "cache-control": "no-cache",
+      },
+    });
     if (!res.ok) return fallback;
     const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("application/json")) return fallback;
+    if (!contentType.includes("json")) return fallback;
     return (await res.json()) as T;
   } catch {
     return fallback;
@@ -27,6 +35,7 @@ const TOOLS = [
   { id: "infra_vulnerability", title: "Kerentanan Infrastruktur", icon: "fa-road-barrier", desc: "Cek jalan & gedung di zona bahaya.", type: "Intersection" },
   { id: "landslide_risk", title: "Risiko Longsor (NASA)", icon: "fa-hill-rockslide", desc: "Katalog NASA + Hujan + Tanah.", type: "Multi-Source" },
   { id: "hotspot", title: "Hotspot Bencana", icon: "fa-fire", desc: "Zona merah akumulasi kejadian.", type: "Density" },
+  { id: "groundwater", title: "GRACE‑FO Air Tanah", icon: "fa-droplet", desc: "Anomali simpanan air total (regional).", type: "Satellite" },
   { id: "slope_vulnerability", title: "Analisis Lereng Terjal", icon: "fa-mountain-sun", desc: "Deteksi pemukiman di lereng > 40°.", type: "Topography" },
   { id: "nasa_fire", title: "Satelit Hotspot", icon: "fa-satellite", desc: "Titik panas thermal (NASA FIRMS).", type: "Satellite" },
   { id: "weather_risk", title: "Prediksi Cuaca", icon: "fa-cloud-showers-heavy", desc: "Analisis curah hujan 7 hari.", type: "Open-Meteo" },
@@ -55,6 +64,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
   const [gdacsData, setGdacsData] = useState<any[]>([]);
   const [nasaData, setNasaData] = useState<any[]>([]);
   const [nasaLandslides, setNasaLandslides] = useState<any[]>([]);
+  const [graceData, setGraceData] = useState<{ date: string; value: number }[]>([]);
   const [rainRisk, setRainRisk] = useState<any | null>(null);
   const [villageStats, setVillageStats] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
@@ -233,8 +243,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
     }
     else if (toolId === "landslide_risk") {
       try {
-        const nasaRes = await fetch("/sungai/api/proxy/external?service=nasa_landslide");
-        const nasaJson = await nasaRes.json();
+        const nasaJson = await fetchJsonSafe<any[]>("/sungai/api/proxy/external?service=nasa_landslide", []);
         setNasaLandslides(nasaJson);
         const weatherRes = await fetch("https://api.open-meteo.com/v1/forecast?latitude=-7.36&longitude=109.68&daily=rain_sum&timezone=auto");
         const weatherJson = await weatherRes.json();
@@ -244,8 +253,17 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
       } catch (e) { alert("Error API"); }
     }
     else if (toolId === "nasa_fire") {
-      const res = await fetch("/sungai/api/proxy/external?service=nasa");
-      setNasaData(await res.json()); setProgress(100);
+      const nasaJson = await fetchJsonSafe<any[]>("/sungai/api/proxy/external?service=nasa", []);
+      setNasaData(nasaJson); setProgress(100);
+    }
+    else if (toolId === "groundwater") {
+      try {
+        const bbox = "109.3,-7.6,110.0,-7.1";
+        const json = await fetchJsonSafe<any>("/sungai/api/groundwater/grace?bbox="+bbox, { items: [] });
+        const arr = Array.isArray(json?.items) ? json.items : [];
+        setGraceData(arr.map((x: any) => ({ date: String(x.date), value: Number(x.value) })));
+        setProgress(100);
+      } catch { setGraceData([]); }
     }
     else if (toolId === "earthquake") {
       const res = await fetch("https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json");
@@ -320,6 +338,48 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
                       3) Klik desa lain untuk membandingkan, atau kembali ke menu untuk memilih analisis lain.
                     </p>
                   </div>
+                </div>
+              )}
+
+              {activeTool === "groundwater" && (
+                <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[9px] font-black text-slate-700 uppercase tracking-widest">GRACE‑FO Air Tanah (Banjarnegara)</p>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase">Bulanan</span>
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    {graceData.length > 1 ? (
+                      <svg width="100%" height="120" viewBox="0 0 320 120" preserveAspectRatio="none">
+                        {(() => {
+                          const values = graceData.map(d => d.value);
+                          let min = Math.min(...values), max = Math.max(...values);
+                          if (min === max) { min -= 1; max += 1; }
+                          const pad = 8;
+                          const H = 120, W = 320, usable = H - pad * 2;
+                          const pts = graceData.map((d, i) => {
+                            const x = (i / (graceData.length - 1)) * W;
+                            const y = (H - pad) - ((d.value - min) / (max - min)) * usable;
+                            return `${x},${y}`;
+                          }).join(" ");
+                          return (
+                            <>
+                              <polyline fill="none" stroke="#0ea5e9" strokeWidth="2" points={pts} />
+                              <path d={`M ${pts} L ${W},${H} L 0,${H} Z`} fill="#0ea5e9" fillOpacity="0.08" />
+                            </>
+                          );
+                        })()}
+                      </svg>
+                    ) : (
+                      <div className="text-[10px] text-slate-500 font-bold">Data belum tersedia</div>
+                    )}
+                  </div>
+                  {graceData.length > 0 && (
+                    <div className="flex items-center justify-between text-[10px] text-slate-600">
+                      <span>Terbaru: {graceData[graceData.length-1].date}</span>
+                      <span>Nilai: {graceData[graceData.length-1].value.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <p className="text-[9px] text-slate-400 font-bold uppercase">Sumber: GRACE/GRACE‑FO Mascon (indikator regional)</p>
                 </div>
               )}
 

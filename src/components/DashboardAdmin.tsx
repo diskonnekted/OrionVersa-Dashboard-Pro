@@ -11,7 +11,15 @@ import { useRouter } from "next/navigation";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
   try {
-    const res = await fetch(url);
+    const hasQuery = url.includes("?");
+    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
+    const res = await fetch(urlWithBuster, {
+      cache: "no-store",
+      headers: {
+        pragma: "no-cache",
+        "cache-control": "no-cache",
+      },
+    });
     if (!res.ok) return fallback;
     const contentType = res.headers.get("content-type") || "";
     if (!contentType.includes("application/json")) return fallback;
@@ -353,6 +361,14 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
       const payload = { ...formData, lat: drawingPoints[0]?.[0], lng: drawingPoints[0]?.[1] };
       if (activeTab === "features") payload.geometry = JSON.stringify({ type: formData.type, coordinates: drawingPoints.map((p:any)=>[p[1],p[0]]) });
       if (activeTab === "devices") { 
+        if (!formData.name || String(formData.name).trim().length === 0) {
+          setLoading(false);
+          return alert("Nama perangkat wajib diisi.");
+        }
+        if (!formData.sensor_code || String(formData.sensor_code).trim().length === 0) {
+          setLoading(false);
+          return alert("Nomor seri / kode wajib diisi.");
+        }
         payload.latitude = drawingPoints[0][0]; 
         payload.longitude = drawingPoints[0][1];
         // Simpan metadata tambahan ke dalam description sebagai JSON
@@ -366,7 +382,30 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
       }
       
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      if (res.ok) { setIsEditing(false); loadData(); setSelected(null); }
+      if (!res.ok) {
+        let msg = `Gagal menyimpan (HTTP ${res.status})`;
+        try {
+          const contentType = res.headers.get("content-type") || "";
+          if (contentType.includes("json")) {
+            const json = await res.json();
+            if (json?.error) {
+              msg = String(json.error);
+              if (json?.detail) {
+                const detail = String(json.detail);
+                msg = `${msg}\n${detail}`.slice(0, 450);
+              }
+            }
+          } else {
+            const text = await res.text();
+            if (text) msg = text.slice(0, 200);
+          }
+        } catch {}
+        alert(msg);
+        return;
+      }
+      setIsEditing(false);
+      loadData();
+      setSelected(null);
     } catch (e) { alert("Error saving"); }
     finally { setLoading(false); }
   };
