@@ -6,9 +6,9 @@
 #include <math.h>
 #include <VL53L1X.h>
 
-static const char* WIFI_SSID = "NAMA_WIFI_ANDA";
-static const char* WIFI_PASS = "PASSWORD_WIFI_ANDA";
-static const char* SERVER_URL = "https://192.168.1/sungai/api/ews/push";
+static const char* WIFI_SSID = "YOUR_WIFI";
+static const char* WIFI_PASS = "YOUR_PASSWORD";
+static const char* SERVER_URL = "http://YOUR_SERVER:3000/sungai/api/ews/push";
 static const char* DEVICE_ID = "EWS-VL53-MPU-001";
 
 static const int I2C_SDA_PIN = 21;
@@ -212,12 +212,35 @@ static bool wifiEnsureConnected() {
 
 static void postToServer(const String& payload) {
   if (!wifiEnsureConnected()) return;
-  WiFiClientSecure client;
-  client.setInsecure();
+  const bool isHttps = String(SERVER_URL).startsWith("https://");
   HTTPClient http;
-  http.begin(client, SERVER_URL);
+  if (isHttps) {
+    WiFiClientSecure client;
+    client.setInsecure();
+    http.begin(client, SERVER_URL);
+  } else {
+    WiFiClient client;
+    http.begin(client, SERVER_URL);
+  }
   http.addHeader("Content-Type", "application/json");
-  http.POST(payload);
+  http.setTimeout(8000);
+  const int code = http.POST(payload);
+  if (SERIAL_DEBUG) {
+    Serial.print("post: ");
+    Serial.print(code);
+    Serial.print(" -> ");
+    Serial.println(SERVER_URL);
+    if (code > 0) {
+      const String resp = http.getString();
+      if (resp.length()) {
+        Serial.print("resp: ");
+        Serial.println(resp.substring(0, 160));
+      }
+    } else {
+      Serial.print("err: ");
+      Serial.println(http.errorToString(code));
+    }
+  }
   http.end();
 }
 

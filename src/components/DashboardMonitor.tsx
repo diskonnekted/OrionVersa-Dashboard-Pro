@@ -98,6 +98,13 @@ function fmtNumber(value: any, digits = 1): string {
   return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed;
 }
 
+function getUpdatedAtMs(value: any): number | null {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  const ms = d.getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
 function getTrendTitle(type: any): string {
   const t = String(type || "").toLowerCase();
   if (t === "flood") return "Trend Ketinggian Air (cm)";
@@ -106,9 +113,27 @@ function getTrendTitle(type: any): string {
   return "Trend Nilai Sensor";
 }
 
+function getTrendSeries(type: any, history: any[]): Array<{ value: number }> {
+  const t = String(type || "").toLowerCase();
+  return (Array.isArray(history) ? history : [])
+    .map((h: any): { value: number } | null => {
+      const v =
+        t === "flood"
+          ? toNumber(h?.waterCm ?? h?.water_cm ?? h?.water ?? h?.levelCm ?? h?.level_cm ?? h?.value)
+          : t === "landslide"
+            ? toNumber(h?.tiltDeg ?? h?.tilt_deg ?? h?.tilt ?? h?.slopeDeg ?? h?.slope_deg ?? h?.value)
+            : t === "quake"
+              ? toNumber(h?.vibration ?? h?.vib ?? h?.vibrationLevel ?? h?.value)
+              : toNumber(h?.value);
+      return v === null ? null : { value: v };
+    })
+    .filter((x: { value: number } | null): x is { value: number } => x !== null);
+}
+
 const Sparkline = ({ data, color, width = 200, height = 60 }: any) => {
   if (!data || data.length < 2) return null;
-  const values = data.map((d: any) => d.value);
+  const values = data.map((d: any) => toNumber(d?.value)).filter((n: any) => n !== null) as number[];
+  if (values.length < 2) return null;
   let min = Math.min(...values);
   let max = Math.max(...values);
   if (min === max) {
@@ -137,6 +162,7 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [target, setTarget] = useState<[number, number] | null>(null);
   const [petaDesa, setPetaDesa] = useState<any>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const tileUrl =
     mapTheme === "dark"
       ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
@@ -181,12 +207,20 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
          cpuTemp: live ? live.cpuTemp : 0,
          history: live ? live.history : [],
          snapshotUpdatedAt: live ? live.snapshotUpdatedAt : null,
-         isLive: !!live,
          updatedAt: live ? live.updatedAt : station.updated_at
        };
     }
     return live || null;
   }, [stations, devices, selectedId]);
+
+  const selectedLiveMeta = useMemo(() => {
+    if (!selectedDevice) return { isStale: true, lastUpdatedAtMs: null as number | null, ageSec: null as number | null };
+    const lastUpdatedAtMs = getUpdatedAtMs((selectedDevice as any).updatedAt);
+    if (lastUpdatedAtMs === null) return { isStale: true, lastUpdatedAtMs: null, ageSec: null };
+    const ageSec = Math.max(0, Math.floor((nowMs - lastUpdatedAtMs) / 1000));
+    const isStale = ageSec > 12;
+    return { isStale, lastUpdatedAtMs, ageSec };
+  }, [selectedDevice, nowMs]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -209,9 +243,14 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
       .then(data => { if (data) setPetaDesa(data); })
       .catch(err => console.error("Failed to load peta desa:", err));
 
-    const timer = setInterval(fetchData, 5000); 
+    const timer = setInterval(fetchData, 2000);
     return () => clearInterval(timer);
   }, [fetchData]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const getIcon = (d: any) => {
     // Check if live data exists
@@ -370,8 +409,10 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                         <p className="text-[10px] font-black text-white uppercase truncate w-40">{selectedDevice.id}</p>
                       </div>
                       <div className="flex items-center gap-1.5 bg-green-500/20 backdrop-blur-md border border-green-500/50 px-2 py-1 rounded-full">
-                        <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>
-                        <span className="text-[7px] font-black text-green-400 uppercase">Live</span>
+                        <div className={`w-1.5 h-1.5 rounded-full ${selectedLiveMeta.isStale ? "bg-amber-400" : "bg-green-500"} ${selectedLiveMeta.isStale ? "" : "animate-pulse"}`}></div>
+                        <span className={`text-[7px] font-black uppercase ${selectedLiveMeta.isStale ? "text-amber-300" : "text-green-400"}`}>
+                          {selectedLiveMeta.isStale ? "Stale" : "Live"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -417,6 +458,12 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                         <p className="text-[7px] uppercase font-black opacity-70 mb-1">Battery</p>
                         <p className="text-sm font-black">{selectedDevice.battery}%</p>
                       </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[9px] font-bold text-white/70 border-t border-white/20 pt-3">
+                      <span className="uppercase tracking-widest">{selectedDevice.sensor_code}</span>
+                      <span className="uppercase tracking-widest">
+                        {selectedLiveMeta.ageSec !== null ? `Update ${selectedLiveMeta.ageSec}s` : "Update -"}
+                      </span>
                     </div>
                   </div>
 
@@ -479,7 +526,22 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
 
                   <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm space-y-3">
                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">{getTrendTitle(selectedDevice.type)}</h4>
-                    <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 h-20 flex items-center"><Sparkline data={selectedDevice.history} color="#6366f1" /></div>
+                    <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 h-20 flex items-center">
+                      {(() => {
+                        const series = getTrendSeries(selectedDevice.type, selectedDevice.history || []);
+                        if (series.length < 2) {
+                          return (
+                            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest px-2 leading-snug">
+                              Menunggu data...
+                              <div className="mt-1 text-[9px] tracking-wider font-black">
+                                {selectedLiveMeta.isStale ? "Status: STALE (tidak ada push baru)" : "Status: LIVE (menunggu 2 sampel)"}
+                              </div>
+                            </div>
+                          );
+                        }
+                        return <Sparkline data={series} color="#6366f1" />;
+                      })()}
+                    </div>
                   </div>
                 </>
               )}

@@ -5,6 +5,7 @@ type LocalStoreShape = {
   devices: any[];
   features: any[];
   reports: any[];
+  ewsNodes: any[];
 };
 
 const STORE_PATH = path.join(process.cwd(), ".localdata", "store.json");
@@ -16,7 +17,7 @@ function ensureDir() {
 
 function readStore(): LocalStoreShape {
   ensureDir();
-  if (!fs.existsSync(STORE_PATH)) return { devices: [], features: [], reports: [] };
+  if (!fs.existsSync(STORE_PATH)) return { devices: [], features: [], reports: [], ewsNodes: [] };
   try {
     const raw = fs.readFileSync(STORE_PATH, "utf8");
     const json = JSON.parse(raw);
@@ -24,9 +25,10 @@ function readStore(): LocalStoreShape {
       devices: Array.isArray(json?.devices) ? json.devices : [],
       features: Array.isArray(json?.features) ? json.features : [],
       reports: Array.isArray(json?.reports) ? json.reports : [],
+      ewsNodes: Array.isArray(json?.ewsNodes) ? json.ewsNodes : [],
     };
   } catch {
-    return { devices: [], features: [], reports: [] };
+    return { devices: [], features: [], reports: [], ewsNodes: [] };
   }
 }
 
@@ -95,3 +97,19 @@ export function localFeaturesDelete(id: number) {
   writeStore(store);
 }
 
+export function localEwsNodesList() {
+  return readStore().ewsNodes;
+}
+
+export function localEwsNodesUpsert(payload: any) {
+  const store = readStore();
+  const now = new Date().toISOString();
+  const id = String(payload?.id || "").trim();
+  if (!id) return null;
+  const next = { ...payload, id, updatedAt: payload?.updatedAt || now };
+  const idx = store.ewsNodes.findIndex((n: any) => String(n?.id) === id);
+  if (idx >= 0) store.ewsNodes[idx] = { ...store.ewsNodes[idx], ...next };
+  else store.ewsNodes.unshift(next);
+  writeStore(store);
+  return store.ewsNodes.find((n: any) => String(n?.id) === id) || null;
+}

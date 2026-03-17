@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { localDevEnabled, localEwsNodesList, localEwsNodesUpsert } from "@/lib/localDevStore";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const runtime = "nodejs";
 
 const NO_STORE_HEADERS = {
   "cache-control": "no-store, max-age=0",
@@ -31,47 +36,92 @@ function pickPrimaryValue(type: any, value: any, sensors: any): number | null {
 }
 
 export async function POST(request: Request) {
+  let idValue = "";
+  let typeValue: any = null;
+  let valueValue: any = null;
+  let sensorsValue: any = null;
+  let batteryValue: any = null;
+  let wifiValue: any = null;
+  let cpuTempValue: any = null;
+  let ramValue: any = null;
   try {
     const body = await request.json();
     const { id, type, value, sensors, battery, wifi, cpuTemp, ram } = body;
+    idValue = String(id || "").trim();
+    typeValue = type;
+    valueValue = value;
+    sensorsValue = sensors;
+    batteryValue = battery;
+    wifiValue = wifi;
+    cpuTempValue = cpuTemp;
+    ramValue = ram;
 
-    if (!id) return NextResponse.json({ error: "Missing ID" }, { status: 400 });
+    if (!idValue) return NextResponse.json({ error: "Missing ID" }, { status: 400, headers: NO_STORE_HEADERS });
 
-    const existingNode = await prisma.ewsNode.findUnique({
-      where: { id },
-    });
+    let existingNode: any = null;
+    try {
+      existingNode = await prisma.ewsNode.findUnique({ where: { id: idValue } });
+    } catch (e: any) {
+      const msg = e && typeof e.message === "string" ? e.message : "";
+      const isDbReachability = msg.includes("Can't reach database server") || msg.includes("ECONNREFUSED") || msg.includes("ETIMEDOUT");
+      if (!isDbReachability || !localDevEnabled()) throw e;
+    }
+
+    if (!existingNode && localDevEnabled()) {
+      existingNode = localEwsNodesList().find((n: any) => String(n?.id) === idValue) || null;
+    }
 
     let history: any = existingNode ? existingNode.history : [];
     if (typeof history === "string") history = JSON.parse(history);
 
     const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    const primary = pickPrimaryValue(type, value, sensors);
-    const nextEntry: any = { time: timeStr, value: primary ?? toNumber(value) ?? 0 };
-    if (sensors && typeof sensors === "object") Object.assign(nextEntry, sensors);
+    const primary = pickPrimaryValue(typeValue, valueValue, sensorsValue);
+    const nextEntry: any = { time: timeStr, value: primary ?? toNumber(valueValue) ?? 0 };
+    if (sensorsValue && typeof sensorsValue === "object") Object.assign(nextEntry, sensorsValue);
     history = [...history.slice(-19), nextEntry];
 
-    await prisma.ewsNode.upsert({
-      where: { id },
-      update: {
-        lastValue: primary ?? toNumber(value) ?? 0,
-        battery: battery || 100,
-        wifi: wifi || -50,
-        cpuTemp: cpuTemp || 40,
-        ram: ram || "240KB",
-        updatedAt: new Date(),
-        history: JSON.stringify(history),
-      },
-      create: {
-        id,
-        type: type || "flood",
-        lastValue: primary ?? toNumber(value) ?? 0,
-        battery: battery || 100,
-        wifi: wifi || -50,
-        cpuTemp: cpuTemp || 40,
-        ram: ram || "240KB",
-        history: JSON.stringify(history),
-      },
-    });
+    try {
+      await prisma.ewsNode.upsert({
+        where: { id: idValue },
+        update: {
+          lastValue: primary ?? toNumber(valueValue) ?? 0,
+          battery: batteryValue || 100,
+          wifi: wifiValue || -50,
+          cpuTemp: cpuTempValue || 40,
+          ram: ramValue || "240KB",
+          updatedAt: new Date(),
+          history: JSON.stringify(history),
+        },
+        create: {
+          id: idValue,
+          type: typeValue || "flood",
+          lastValue: primary ?? toNumber(valueValue) ?? 0,
+          battery: batteryValue || 100,
+          wifi: wifiValue || -50,
+          cpuTemp: cpuTempValue || 40,
+          ram: ramValue || "240KB",
+          history: JSON.stringify(history),
+        },
+      });
+    } catch (e: any) {
+      const msg = e && typeof e.message === "string" ? e.message : "";
+      const isDbReachability = msg.includes("Can't reach database server") || msg.includes("ECONNREFUSED") || msg.includes("ETIMEDOUT");
+      if (isDbReachability && localDevEnabled()) {
+        localEwsNodesUpsert({
+          id: idValue,
+          type: typeValue || "flood",
+          lastValue: primary ?? toNumber(valueValue) ?? 0,
+          battery: batteryValue || 100,
+          wifi: wifiValue || -50,
+          cpuTemp: cpuTempValue || 40,
+          ram: ramValue || "240KB",
+          updatedAt: new Date().toISOString(),
+          history,
+        });
+      } else {
+        throw e;
+      }
+    }
 
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
   } catch (e: any) {
@@ -103,6 +153,7 @@ export async function GET() {
     return NextResponse.json(parsedData, { headers: NO_STORE_HEADERS });
   } catch (e: any) {
     console.error("EWS API Error:", e.message);
+    if (localDevEnabled()) return NextResponse.json(localEwsNodesList(), { headers: NO_STORE_HEADERS });
     return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }
