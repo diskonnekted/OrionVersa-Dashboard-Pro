@@ -17,7 +17,7 @@ Orion Intelligence is a comprehensive geographic information system (GIS) and di
 - **Mapping**: Leaflet & React-Leaflet
 - **Spatial Engine**: Turf.js
 - **Database ORM**: Prisma
-- **Database Engine**: SQLite (Local file-based storage)
+- **Database Engine**: PostgreSQL (recommended for deploy) / Local fallback for dev
 - **Styling**: Tailwind CSS 4
 - **Icons**: Lucide React & FontAwesome
 
@@ -32,6 +32,11 @@ Orion Intelligence is a comprehensive geographic information system (GIS) and di
 ## Configuration
 
 The application is configured to run in a subdirectory (`/sungai`). This is managed in `next.config.ts` via the `basePath` and `assetPrefix` settings.
+
+## Deploy (Neon Postgres)
+
+Panduan mengganti database ke Neon (untuk menghindari limit/kuota Vercel DB):
+- See [DEPLOY_NEON_VERCEL.md](file:///d:/xampp/htdocs/sungai/DEPLOY_NEON_VERCEL.md)
 
 ## Getting Started
 
@@ -48,7 +53,13 @@ The application is configured to run in a subdirectory (`/sungai`). This is mana
 2. Install dependencies:
    npm install
 
-3. Initialize the database:
+3. Configure environment variables:
+   - Copy `.env.example` to `.env` (do not commit `.env`)
+   - Fill:
+     - `orionpro_PRISMA_DATABASE_URL` (pooled, recommended)
+     - `orionpro_POSTGRES_URL` (direct / non-pooled)
+
+4. Initialize the database:
    npx prisma db push
    npx prisma generate
 
@@ -67,7 +78,7 @@ Access the application at: http://localhost:3000/sungai
 
 ## Database Migration (MySQL to SQLite)
 
-The system has been migrated from MySQL to SQLite to allow for easier local deployment and zero-configuration environment setup. All data is stored in `prisma/dev.db`.
+This project uses Prisma with PostgreSQL. For local development without a reachable DB, some endpoints support a local file fallback store under `.localdata/` (dev only).
 
 ## License
 
