@@ -4,8 +4,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url = env("orionpro_PRISMA_DATABASE_URL") // Uses connection pooling
-  directUrl = env("orionpro_POSTGRES_URL") // Uses a direct connection (assuming this is the direct URL provided by Vercel)
+  url = env("POSTGRES_PRISMA_URL")
+  directUrl = env("POSTGRES_URL_NON_POOLING")
 }
 
 model User {

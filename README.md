@@ -56,8 +56,8 @@ Panduan mengganti database ke Neon (untuk menghindari limit/kuota Vercel DB):
 3. Configure environment variables:
    - Copy `.env.example` to `.env` (do not commit `.env`)
    - Fill:
-     - `orionpro_PRISMA_DATABASE_URL` (pooled, recommended)
-     - `orionpro_POSTGRES_URL` (direct / non-pooled)
+     - `POSTGRES_PRISMA_URL` (pooled, recommended)
+     - `POSTGRES_URL_NON_POOLING` (direct / non-pooled)
 
 4. Initialize the database:
    npx prisma db push

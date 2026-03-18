@@ -15,8 +15,8 @@ Jika password DB pernah dikirim lewat chat/WA/dll, anggap sudah bocor.
 ## 1) Variabel ENV yang Dipakai Aplikasi
 
 Project ini membaca koneksi DB dari Prisma:
-- `orionpro_PRISMA_DATABASE_URL` (pooled/pooler)
-- `orionpro_POSTGRES_URL` (direct/unpooled)
+- `POSTGRES_PRISMA_URL` (pooled/pooler)
+- `POSTGRES_URL_NON_POOLING` (direct/unpooled)
 
 Lihat: `prisma/schema.prisma` (datasource db).
 
@@ -28,8 +28,8 @@ Dari Neon biasanya Anda dapat:
 - `POSTGRES_PRISMA_URL` (varian pooler khusus Prisma)
 
 Set seperti ini:
-- `orionpro_PRISMA_DATABASE_URL` = `POSTGRES_PRISMA_URL` (atau `DATABASE_URL` pooler)
-- `orionpro_POSTGRES_URL` = `DATABASE_URL_UNPOOLED`
+- `POSTGRES_PRISMA_URL` = `POSTGRES_PRISMA_URL` (atau `DATABASE_URL` pooler)
+- `POSTGRES_URL_NON_POOLING` = `DATABASE_URL_UNPOOLED` (atau `POSTGRES_URL_NON_POOLING`)
 
 ## 3) Set ENV di Vercel (Ini yang Anda cari “di sebelah mana”)
 
@@ -39,8 +39,8 @@ Langkahnya:
 1. Vercel → pilih project `orionversapro`
 2. Settings → Environment Variables
 3. Cari dan **Edit**:
-   - `orionpro_PRISMA_DATABASE_URL`
-   - `orionpro_POSTGRES_URL`
+   - `POSTGRES_PRISMA_URL`
+   - `POSTGRES_URL_NON_POOLING`
 4. Isi dengan value Neon yang sesuai mapping di atas
 5. Pilih Environment: minimal **Production** (tambahkan Preview jika perlu)
 6. Save
@@ -56,7 +56,7 @@ Atau push commit baru dari GitHub juga akan trigger deploy, tapi ENV baru tetap 
 
 Di komputer lokal (project repo):
 1. Buat file `.env` berdasarkan `.env.example` (jangan commit)
-2. Isi `orionpro_PRISMA_DATABASE_URL` dan `orionpro_POSTGRES_URL` sesuai Neon
+2. Isi `POSTGRES_PRISMA_URL` dan `POSTGRES_URL_NON_POOLING` sesuai Neon
 3. Jalankan:
 
 ```bash

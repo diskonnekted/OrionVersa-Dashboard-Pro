@@ -9,8 +9,8 @@ const NO_STORE_HEADERS = {
 
 export async function GET() {
   const env = {
-    hasPrismaUrl: Boolean(process.env.orionpro_PRISMA_DATABASE_URL),
-    hasDirectUrl: Boolean(process.env.orionpro_POSTGRES_URL),
+    hasPrismaUrl: Boolean(process.env.POSTGRES_PRISMA_URL),
+    hasDirectUrl: Boolean(process.env.POSTGRES_URL_NON_POOLING),
     nodeEnv: process.env.NODE_ENV || "",
     localDevStore: localDevEnabled(),
   };
@@ -22,4 +22,3 @@ export async function GET() {
     return NextResponse.json({ ok: false, db: "down", env, message }, { status: 503, headers: NO_STORE_HEADERS });
   }
 }
-
