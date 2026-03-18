@@ -15,6 +15,24 @@ export async function POST(request: Request) {
   try {
     const { username, password } = await request.json();
 
+    const fallbackUser = process.env.FALLBACK_ADMIN_USERNAME;
+    const fallbackPass = process.env.FALLBACK_ADMIN_PASSWORD;
+    if (fallbackUser && fallbackPass && username === fallbackUser && password === fallbackPass) {
+      return NextResponse.json(
+        {
+          success: true,
+          user: {
+            id: 0,
+            username: fallbackUser,
+            name: "Admin",
+            role: "ADMIN",
+            authMode: "env",
+          },
+        },
+        { headers: NO_STORE_HEADERS }
+      );
+    }
+
     let user: any = null;
     try {
       user = await prisma.user.findUnique({
@@ -26,8 +44,6 @@ export async function POST(request: Request) {
         msg.includes("Can't reach database server") ||
         msg.includes("ECONNREFUSED") ||
         msg.includes("ETIMEDOUT");
-      const fallbackUser = process.env.FALLBACK_ADMIN_USERNAME;
-      const fallbackPass = process.env.FALLBACK_ADMIN_PASSWORD;
       if (isDbReachability && fallbackUser && fallbackPass) {
         if (username === fallbackUser && password === fallbackPass) {
           return NextResponse.json(
@@ -38,7 +54,7 @@ export async function POST(request: Request) {
                 username: fallbackUser,
                 name: "Admin",
                 role: "ADMIN",
-                authMode: "fallback",
+                authMode: "env",
               },
             },
             { headers: NO_STORE_HEADERS }

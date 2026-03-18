@@ -2,17 +2,25 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 
+export const revalidate = 3600;
+export const runtime = "nodejs";
+
+const CACHE_HEADERS = {
+  "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
+} as const;
+
 export async function GET() {
-  // Cek cache lokal dulu
-  const cachePath = path.join(process.cwd(), "public", "data", "cache_landslide.json");
-  if (fs.existsSync(cachePath)) {
-    try {
-      const cachedData = JSON.parse(fs.readFileSync(cachePath, "utf8"));
-      if (cachedData && cachedData.type === "FeatureCollection") {
-        return NextResponse.json(cachedData);
-      }
-    } catch (e) {
-      // Cache rusak, abaikan
+  const isVercel = Boolean(process.env.VERCEL);
+
+  if (!isVercel) {
+    const cachePath = path.join(process.cwd(), "public", "data", "cache_landslide.json");
+    if (fs.existsSync(cachePath)) {
+      try {
+        const cachedData = JSON.parse(fs.readFileSync(cachePath, "utf8"));
+        if (cachedData && cachedData.type === "FeatureCollection") {
+          return NextResponse.json(cachedData, { headers: CACHE_HEADERS });
+        }
+      } catch (e) {}
     }
   }
 
@@ -43,9 +51,9 @@ export async function GET() {
     
     const data = await response.json();
     
-    // Simpan ke cache jika data valid
-    if (data && data.features && data.features.length > 0) {
+    if (!isVercel && data && data.features && data.features.length > 0) {
       try {
+        const cachePath = path.join(process.cwd(), "public", "data", "cache_landslide.json");
         // Pastikan folder ada
         const dir = path.dirname(cachePath);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -55,10 +63,10 @@ export async function GET() {
       }
     }
     
-    return NextResponse.json(data);
+    return NextResponse.json(data, { headers: CACHE_HEADERS });
   } catch (error) {
     console.error("BIG API Fetch Failed:", error);
     // Return data kosong jika gagal total
-    return NextResponse.json({ type: "FeatureCollection", features: [] });
+    return NextResponse.json({ type: "FeatureCollection", features: [] }, { headers: CACHE_HEADERS });
   }
 }

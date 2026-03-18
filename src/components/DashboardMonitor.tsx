@@ -222,30 +222,50 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
     return { isStale, lastUpdatedAtMs, ageSec };
   }, [selectedDevice, nowMs]);
 
-  const fetchData = useCallback(async () => {
+  const fetchLive = useCallback(async () => {
     try {
-      const [liveData, stationData] = await Promise.all([
-        fetchJsonSafe<any[]>("/sungai/api/ews/push", []),
-        fetchJsonSafe<any[]>("/sungai/api/admin/devices", []),
-      ]);
-
-      setStations(stationData);
+      const liveData = await fetchJsonSafe<any[]>("/sungai/api/ews/push", []);
       setDevices(liveData);
     } catch (e) {
       console.error("Monitor Fetch Error:", e);
     }
   }, []);
 
-  useEffect(() => {
-    fetchData();
-    // Fetch Peta Desa
-    fetchJsonSafe<any>("/sungai/data/peta_desa.geojson", null)
-      .then(data => { if (data) setPetaDesa(data); })
-      .catch(err => console.error("Failed to load peta desa:", err));
+  const fetchStations = useCallback(async () => {
+    try {
+      const stationData = await fetchJsonSafe<any[]>("/sungai/api/admin/devices", []);
+      setStations(stationData);
+    } catch (e) {
+      console.error("Stations Fetch Error:", e);
+    }
+  }, []);
 
-    const timer = setInterval(fetchData, 2000);
+  useEffect(() => {
+    fetchLive();
+    fetchStations();
+    fetch("/sungai/data/peta_desa.geojson", { cache: "force-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setPetaDesa(data);
+      })
+      .catch((err) => console.error("Failed to load peta desa:", err));
+
+    const intervalMs = process.env.NODE_ENV === "development" ? 2000 : 10000;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      fetchLive();
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [fetchData]);
+  }, [fetchLive, fetchStations]);
+
+  useEffect(() => {
+    const intervalMs = process.env.NODE_ENV === "development" ? 15000 : 60000;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      fetchStations();
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [fetchStations]);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);

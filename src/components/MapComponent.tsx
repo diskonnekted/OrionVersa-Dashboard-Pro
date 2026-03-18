@@ -7,9 +7,7 @@ import Link from "next/link";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
   try {
-    const hasQuery = url.includes("?");
-    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
-    const res = await fetch(urlWithBuster, {
+    const res = await fetch(url, {
       cache: "no-store",
       headers: {
         pragma: "no-cache",
@@ -51,21 +49,27 @@ export default function MapComponent() {
     const checkAlerts = async () => {
       try {
         // 1. Check EWS Danger Signals
-        const ewsData = await fetchJsonSafe<any[]>("/sungai/api/ews/push", []);
+        const ewsData = await fetchJsonSafe<any[]>("/sungai/api/ews/push?summary=1", []);
         const hasDanger = ewsData.some((d: any) => d.type === 'flood' ? d.lastValue > 200 : d.lastValue > 15);
         setEwsAlert(hasDanger);
 
         // 2. Check Unvalidated Reports
-        const reports = await fetchJsonSafe<any[]>("/sungai/api/reports", []);
+        const reports = await fetchJsonSafe<any[]>("/sungai/api/reports/summary", []);
         const hasNewReport = reports.some((r: any) => !r.isValidated);
         setReportAlert(hasNewReport);
       } catch (e) {}
     };
 
     checkAlerts();
-    const timer = setInterval(checkAlerts, 5000); // Cek setiap 5 detik
+    const baseFast = process.env.NODE_ENV === "development" ? 5000 : 10000;
+    const baseSlow = process.env.NODE_ENV === "development" ? 15000 : 60000;
+    const intervalMs = (ewsAlert || reportAlert) ? baseFast : baseSlow;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      checkAlerts();
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, []);
+  }, [router, ewsAlert, reportAlert]);
 
   useEffect(() => {
     const saved = localStorage.getItem("orion_map_theme");

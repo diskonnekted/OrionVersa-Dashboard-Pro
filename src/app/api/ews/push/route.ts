@@ -130,30 +130,48 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const summary = searchParams.get("summary") === "1";
     const data = await prisma.ewsNode.findMany({
-      select: {
-        id: true,
-        type: true,
-        lastValue: true,
-        battery: true,
-        wifi: true,
-        cpuTemp: true,
-        ram: true,
-        updatedAt: true,
-        history: true,
-        snapshotUpdatedAt: true,
-      },
+      select: summary
+        ? {
+            id: true,
+            type: true,
+            lastValue: true,
+            updatedAt: true,
+          }
+        : {
+            id: true,
+            type: true,
+            lastValue: true,
+            battery: true,
+            wifi: true,
+            cpuTemp: true,
+            ram: true,
+            updatedAt: true,
+            history: true,
+            snapshotUpdatedAt: true,
+          },
     });
-    const parsedData = (data as any[]).map((n: any) => ({
-      ...n,
-      history: typeof n.history === "string" ? JSON.parse(n.history) : n.history
-    }));
+    if (summary) return NextResponse.json(data, { headers: NO_STORE_HEADERS });
+    const parsedData = (data as any[]).map((n: any) => ({ ...n, history: typeof n.history === "string" ? JSON.parse(n.history) : n.history }));
     return NextResponse.json(parsedData, { headers: NO_STORE_HEADERS });
   } catch (e: any) {
     console.error("EWS API Error:", e.message);
-    if (localDevEnabled()) return NextResponse.json(localEwsNodesList(), { headers: NO_STORE_HEADERS });
+    if (localDevEnabled()) {
+      const { searchParams } = new URL(request.url);
+      const summary = searchParams.get("summary") === "1";
+      const local = localEwsNodesList();
+      if (summary) {
+        return NextResponse.json(
+          local.map((n: any) => ({ id: n?.id, type: n?.type, lastValue: n?.lastValue, updatedAt: n?.updatedAt })),
+          { headers: NO_STORE_HEADERS }
+        );
+      }
+      return NextResponse.json(local, { headers: NO_STORE_HEADERS });
+    }
     return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }

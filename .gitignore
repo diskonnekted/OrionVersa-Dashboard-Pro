@@ -2,6 +2,7 @@ node_modules
 .next
 .env
 .env.*
+!.env.example
 .localdata/
 *.log
 public/data/ews_live.json

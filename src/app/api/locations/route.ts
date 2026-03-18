@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
+export const revalidate = 300;
+export const runtime = "nodejs";
+
+const CACHE_HEADERS = {
+  "cache-control": "public, s-maxage=300, stale-while-revalidate=3600",
+} as const;
+
 export async function GET() {
   try {
     // Fetch legacy markers
@@ -59,9 +66,9 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json([...legacyLocations, ...formattedFeatures]);
+    return NextResponse.json([...legacyLocations, ...formattedFeatures], { headers: CACHE_HEADERS });
   } catch (error) {
     console.error("Database error:", error);
-    return NextResponse.json([]);
+    return NextResponse.json([], { headers: CACHE_HEADERS });
   }
 }

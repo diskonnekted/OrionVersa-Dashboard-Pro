@@ -40,6 +40,11 @@ static bool tofOk = false;
 
 static uint32_t lastLoopMs = 0;
 static uint32_t lastPostMs = 0;
+static uint32_t lastSentMs = 0;
+static float lastSentWaterCm = NAN;
+static float lastSentTiltDeg = NAN;
+static float lastSentVibrationG = NAN;
+static bool lastSentRelayClosed = false;
 
 static float lastAccelMagG = 1.0f;
 static float vibEmaG = 0.0f;
@@ -367,6 +372,15 @@ void loop() {
 
     const float waterCm = isfinite(distanceCm) ? computeWaterCmFromDistance(distanceCm) : NAN;
     const int wifiRssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
+    const bool relayClosed = waterAlarm || vibrationAlarm;
+
+    bool shouldSend = relayClosed;
+    if (!shouldSend && isfinite(waterCm) && isfinite(lastSentWaterCm) && fabsf(waterCm - lastSentWaterCm) >= 0.5f) shouldSend = true;
+    if (!shouldSend && isfinite(tiltDeg) && isfinite(lastSentTiltDeg) && fabsf(tiltDeg - lastSentTiltDeg) >= 0.8f) shouldSend = true;
+    if (!shouldSend && isfinite(vibrationG) && isfinite(lastSentVibrationG) && fabsf(vibrationG - lastSentVibrationG) >= 0.03f) shouldSend = true;
+    if (!shouldSend && relayClosed != lastSentRelayClosed) shouldSend = true;
+    if (!shouldSend && (lastSentMs == 0 || (now - lastSentMs) >= 60000)) shouldSend = true;
+    if (!shouldSend) return;
 
     String payload;
     payload.reserve(320);
@@ -392,7 +406,7 @@ void loop() {
     payload += (isfinite(vibrationG) ? String(vibrationG, 3) : String("null"));
     payload += ",";
     payload += "\"relayClosed\":";
-    payload += (waterAlarm || vibrationAlarm) ? "true" : "false";
+    payload += relayClosed ? "true" : "false";
     payload += "},";
     payload += "\"battery\":100,";
     payload += "\"wifi\":";
@@ -400,5 +414,10 @@ void loop() {
     payload += "}";
 
     postToServer(payload);
+    lastSentMs = now;
+    lastSentWaterCm = waterCm;
+    lastSentTiltDeg = tiltDeg;
+    lastSentVibrationG = vibrationG;
+    lastSentRelayClosed = relayClosed;
   }
 }

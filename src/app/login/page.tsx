@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, Loader2, Lock, ShieldCheck, User as UserIcon } from "lucide-react";
 
 export default function LoginPage() {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const router = useRouter();
 
   useEffect(() => {
@@ -12,18 +15,27 @@ export default function LoginPage() {
     if (saved) router.push("/");
   }, [router]);
 
-  const handleEnter = async () => {
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setLoading(true);
+    setError("");
     try {
-      const user = {
-        id: 0,
-        username: "orion",
-        name: "Operator",
-        role: "ADMIN",
-        authMode: "local",
-      };
-      localStorage.setItem("orion_user", JSON.stringify(user));
-      router.push("/");
+      const res = await fetch("/sungai/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        localStorage.setItem("orion_user", JSON.stringify(data.user));
+        router.push("/");
+      } else {
+        setError(data.error || "Login gagal. Cek kembali akun Anda.");
+      }
+    } catch {
+      setError("Terjadi kesalahan koneksi.");
     } finally {
       setLoading(false);
     }
@@ -77,15 +89,53 @@ export default function LoginPage() {
             <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Akses sistem monitoring</p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleEnter}
-            disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-4 rounded-2xl font-black uppercase text-xs tracking-widest shadow-xl shadow-indigo-600/20 flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-            Masuk
-          </button>
+          <form onSubmit={handleLogin} className="space-y-6">
+            <div className="space-y-4">
+              <div className="relative group">
+                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-indigo-500 transition-colors">
+                  <UserIcon className="w-4 h-4" />
+                </div>
+                <input
+                  required
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Username"
+                  className="w-full bg-white/5 border-2 border-white/5 focus:border-indigo-500/50 rounded-2xl py-4 pl-12 pr-4 text-white text-sm font-bold placeholder:text-slate-600 transition-all focus:outline-none focus:ring-4 ring-indigo-500/10"
+                />
+              </div>
+
+              <div className="relative group">
+                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-indigo-500 transition-colors">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <input
+                  required
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  className="w-full bg-white/5 border-2 border-white/5 focus:border-indigo-500/50 rounded-2xl py-4 pl-12 pr-4 text-white text-sm font-bold placeholder:text-slate-600 transition-all focus:outline-none focus:ring-4 ring-indigo-500/10"
+                />
+              </div>
+            </div>
+
+            {error && (
+              <div className="bg-red-500/10 border border-red-500/20 p-4 rounded-2xl flex items-start gap-3 animate-in zoom-in-95">
+                <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <p className="text-[10px] text-red-400 font-bold uppercase leading-relaxed">{error}</p>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-4 rounded-2xl font-black uppercase text-xs tracking-widest shadow-xl shadow-indigo-600/20 flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+              Masuk
+            </button>
+          </form>
 
           <p className="text-center text-[10px] text-slate-600 font-bold uppercase tracking-widest leading-none">
             Orion Dashboard v4.0.2<br/>

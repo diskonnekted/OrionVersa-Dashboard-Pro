@@ -95,12 +95,10 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
   }, [activeTool]);
 
   useEffect(() => {
-    const files = ["peta_desa.geojson", "sungai.geojson", "tanah-jateng.geojson", "jalan.geojson", "buildings_banjarnegara.geojson", "kontur-banjarnegara.geojson", "bencana-banjarnegara-2024.geojson", "bencana-banjarnegara-2023.geojson", "bencana-banjarnegara-2022.geojson", "bencana-banjarnegara-2021.geojson"];
+    const files = ["peta_desa.geojson", "bencana-banjarnegara-2024.geojson", "bencana-banjarnegara-2023.geojson", "bencana-banjarnegara-2022.geojson", "bencana-banjarnegara-2021.geojson"];
     files.forEach(f => {
-      if(!data[f]) fetch("/sungai/data/"+f).then(r=>r.json()).then(d=>setData(p=>({...p, [f]:d}))).catch(()=>{});
+      if(!data[f]) fetch("/sungai/data/"+f, { cache: "force-cache" }).then(r=>r.json()).then(d=>setData(p=>({...p, [f]:d}))).catch(()=>{});
     });
-    fetch("/sungai/data/KAB. BANJARNEGARA/sungai").then(r=>r.json()).then(d=>setData(p=>({...p, "sungai_line": d}))).catch(()=>{});
-    fetch("/sungai/data/KAB. BANJARNEGARA/sungai_area.geojson").then(r=>r.json()).then(d=>setData(p=>({...p, "sungai_area": d}))).catch(()=>{});
     fetchJsonSafe<any[]>("/sungai/api/locations", []).then(d => setData(p => ({ ...p, dynamic: d })));
   }, []);
 

@@ -30,6 +30,11 @@ static volatile uint32_t vibPulseCount = 0;
 
 static uint32_t lastLoopMs = 0;
 static uint32_t lastPostMs = 0;
+static uint32_t lastSentMs = 0;
+static float lastSentScore = NAN;
+static float lastSentVib = NAN;
+static bool lastSentTiltA = false;
+static bool lastSentTiltB = false;
 static uint32_t vibWindowStartMs = 0;
 static uint32_t vibWindowCount = 0;
 static float vibEma = 0.0f;
@@ -181,6 +186,14 @@ void loop() {
   const float hdop = getGpsHdop();
   const int sats = getGpsSats();
 
+  const bool alert = (landslideScore >= 60.0f) || tiltA || tiltB || (vibEma >= 20.0f);
+  bool shouldSend = alert;
+  if (!shouldSend && isfinite(lastSentScore) && fabsf(landslideScore - lastSentScore) >= 2.0f) shouldSend = true;
+  if (!shouldSend && isfinite(lastSentVib) && fabsf(vibEma - lastSentVib) >= 1.0f) shouldSend = true;
+  if (!shouldSend && (tiltA != lastSentTiltA || tiltB != lastSentTiltB)) shouldSend = true;
+  if (!shouldSend && (lastSentMs == 0 || (now - lastSentMs) >= 60000)) shouldSend = true;
+  if (!shouldSend) return;
+
   String payload;
   payload.reserve(420);
   payload += "{";
@@ -230,4 +243,9 @@ void loop() {
   payload += "}";
 
   postToServer(payload);
+  lastSentMs = now;
+  lastSentScore = landslideScore;
+  lastSentVib = vibEma;
+  lastSentTiltA = tiltA;
+  lastSentTiltB = tiltB;
 }

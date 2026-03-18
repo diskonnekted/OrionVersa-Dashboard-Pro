@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
 export const runtime = "nodejs";
+export const revalidate = 3600;
+
+const CACHE_HEADERS = {
+  "cache-control": "public, s-maxage=3600, stale-while-revalidate=86400",
+} as const;
 
 const NO_STORE_HEADERS = {
-  "cache-control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  "cache-control": "no-store, max-age=0",
   pragma: "no-cache",
-  expires: "0",
 } as const;
 
 function inBanjarnegaraBBox(lat: number, lng: number): boolean {
@@ -78,8 +80,8 @@ export async function GET(request: Request) {
           if (inBanjarnegaraBBox(p.lat, p.lng)) localPoints.push(item);
         });
       });
-      if (localPoints.length > 0) return NextResponse.json(localPoints, { headers: NO_STORE_HEADERS });
-      return NextResponse.json(globalPoints.slice(0, 50), { headers: NO_STORE_HEADERS });
+      if (localPoints.length > 0) return NextResponse.json(localPoints, { headers: CACHE_HEADERS });
+      return NextResponse.json(globalPoints.slice(0, 50), { headers: CACHE_HEADERS });
     }
 
     if (service === "nasa_landslide") {
@@ -94,15 +96,15 @@ export async function GET(request: Request) {
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
         return inBanjarnegaraBBox(lat, lng);
       });
-      if (local.length > 0) return NextResponse.json(local, { headers: NO_STORE_HEADERS });
+      if (local.length > 0) return NextResponse.json(local, { headers: CACHE_HEADERS });
       const java = all.filter((l: any) => {
         const lat = Number(l?.latitude);
         const lng = Number(l?.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
         return inJavaBBox(lat, lng);
       });
-      if (java.length > 0) return NextResponse.json(java.slice(0, 100), { headers: NO_STORE_HEADERS });
-      return NextResponse.json(all.slice(0, 100), { headers: NO_STORE_HEADERS });
+      if (java.length > 0) return NextResponse.json(java.slice(0, 100), { headers: CACHE_HEADERS });
+      return NextResponse.json(all.slice(0, 100), { headers: CACHE_HEADERS });
     }
 
     if (service === "gdacs") {
@@ -113,7 +115,7 @@ export async function GET(request: Request) {
       });
       if (!res.ok) return NextResponse.json([], { headers: NO_STORE_HEADERS });
       const data = await res.json();
-      return NextResponse.json(data, { headers: NO_STORE_HEADERS });
+      return NextResponse.json(data, { headers: CACHE_HEADERS });
     }
 
     return NextResponse.json({ error: "Service not found" }, { status: 400, headers: NO_STORE_HEADERS });
