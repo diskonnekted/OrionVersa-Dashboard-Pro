@@ -29,6 +29,7 @@ const DashboardAnalysis = dynamic(() => import("./DashboardAnalysis"), { ssr: fa
 const DashboardMonitor = dynamic(() => import("./DashboardMonitor"), { ssr: false });
 const DashboardReports = dynamic(() => import("./DashboardReports"), { ssr: false });
 const DashboardAdmin = dynamic(() => import("./DashboardAdmin"), { ssr: false });
+const StatistikPage = dynamic(() => import("@/app/statistik/page"), { ssr: false });
 const DisasterManagement = dynamic(() => import("./DisasterManagement"), { ssr: false });
 
 export default function MapComponent() {
@@ -129,7 +130,8 @@ export default function MapComponent() {
             { id: "monitor", label: "Monitor EWS", color: "text-green-600" },
             { id: "reports", label: "Reporting", color: "text-blue-600" },
             { id: "log", label: "Log Bencana", color: "text-amber-600" },
-            { id: "admin", label: "Admin", color: "text-slate-800" }
+            { id: "admin", label: "Admin", color: "text-slate-800" },
+            { id: "statistik", label: "Statistik", color: "text-emerald-600" }
           ].map(tab => (
             <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all duration-300 ${activeTab === tab.id ? "bg-white shadow-lg text-slate-800" : "text-slate-400 hover:text-slate-600"}`}>
               {tab.label}
@@ -152,6 +154,7 @@ export default function MapComponent() {
         {activeTab === "reports" && <DashboardReports mapTheme={mapTheme} />}
         {activeTab === "log" && <DisasterManagement />}
         {activeTab === "admin" && <DashboardAdmin mapTheme={mapTheme} />}
+        {activeTab === "statistik" && <StatistikPage />}
       </div>
     </div>
   );

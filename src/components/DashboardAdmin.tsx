@@ -354,24 +354,31 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
   };
 
   const handleSave = async (e: any) => {
-    if (drawingPoints.length === 0) return alert("Tentukan lokasi!");
+    e.preventDefault();
+    
+    if (drawingPoints.length === 0) {
+      alert("⚠️ Tentukan lokasi di peta terlebih dahulu!\n\n1. Klik tombol '📍 Tentukan Lokasi'\n2. Klik di peta\n3. Marker ungu akan muncul\n4. Klik SIMPAN");
+      return;
+    }
+    
+    console.log("Starting save...", { formData, drawingPoints });
     setLoading(true);
+    
     try {
       const endpoint = activeTab === "reports" ? "/sungai/api/reports" : (activeTab === "devices" ? "/sungai/api/admin/devices" : "/sungai/api/admin/features");
       const payload = { ...formData, lat: drawingPoints[0]?.[0], lng: drawingPoints[0]?.[1] };
       if (activeTab === "features") payload.geometry = JSON.stringify({ type: formData.type, coordinates: drawingPoints.map((p:any)=>[p[1],p[0]]) });
-      if (activeTab === "devices") { 
+      if (activeTab === "devices") {
         if (!formData.name || String(formData.name).trim().length === 0) {
-          setLoading(false);
-          return alert("Nama perangkat wajib diisi.");
+          alert("Nama perangkat wajib diisi.");
+          return;
         }
         if (!formData.sensor_code || String(formData.sensor_code).trim().length === 0) {
-          setLoading(false);
-          return alert("Nomor seri / kode wajib diisi.");
+          alert("Nomor seri / kode wajib diisi.");
+          return;
         }
-        payload.latitude = drawingPoints[0][0]; 
+        payload.latitude = drawingPoints[0][0];
         payload.longitude = drawingPoints[0][1];
-        // Simpan metadata tambahan ke dalam description sebagai JSON
         payload.description = JSON.stringify({
           desc: formData.description || "",
           icon: formData.icon,
@@ -380,34 +387,47 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
           sensorsShown: formData.sensorsShown
         });
       }
+
+      console.log("Sending POST to:", endpoint, payload);
       
-      const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const res = await fetch(endpoint, { 
+        method: "POST", 
+        headers: { "Content-Type": "application/json" }, 
+        body: JSON.stringify(payload) 
+      });
+      
+      console.log("Response status:", res.status);
+      
       if (!res.ok) {
         let msg = `Gagal menyimpan (HTTP ${res.status})`;
         try {
           const contentType = res.headers.get("content-type") || "";
           if (contentType.includes("json")) {
             const json = await res.json();
-            if (json?.error) {
-              msg = String(json.error);
-              if (json?.detail) {
-                const detail = String(json.detail);
-                msg = `${msg}\n${detail}`.slice(0, 450);
-              }
-            }
-          } else {
-            const text = await res.text();
-            if (text) msg = text.slice(0, 200);
+            if (json?.error) msg = String(json.error);
           }
         } catch {}
         alert(msg);
         return;
       }
+      
+      const savedData = await res.json();
+      console.log("Saved successfully:", savedData);
+      
       setIsEditing(false);
+      setDrawingPoints([]);
+      setFormData(null);
       loadData();
       setSelected(null);
-    } catch (e) { alert("Error saving"); }
-    finally { setLoading(false); }
+      
+      alert("✅ Data berhasil disimpan!");
+    } catch (e: any) { 
+      console.error("Save error:", e);
+      alert("Error saving: " + (e?.message || "Unknown error"));
+    } finally {
+      console.log("Save completed, setting loading to false");
+      setLoading(false);
+    }
   };
 
   const LAYERS = [
@@ -737,11 +757,41 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
                   </>
                 )}
                 <div className="p-4 bg-indigo-50 border-2 border-indigo-100 rounded-2xl space-y-3">
-                  <div className="flex justify-between items-center"><span className="text-[10px] font-black text-indigo-900 uppercase">Geospasial</span><span className="text-[8px] font-bold text-indigo-400 uppercase">{drawingPoints.length} Titik</span></div>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => setIsDrawing(true)} className={`flex-1 py-3 rounded-xl border-2 border-dashed font-black text-[10px] uppercase transition-all ${isDrawing ? 'bg-indigo-600 text-white animate-pulse' : 'bg-white text-indigo-600'}`}>{isDrawing ? "Klik di Peta..." : "Tentukan Lokasi"}</button>
-                    {isDrawing && formData.type !== "Point" && <button type="button" onClick={() => setIsDrawing(false)} className="px-4 py-3 bg-green-600 text-white rounded-xl font-black text-[10px] uppercase">Selesai</button>}
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] font-black text-indigo-900 uppercase">Geospasial</span>
+                    <span className="text-[8px] font-bold text-indigo-400 uppercase">{drawingPoints.length > 0 ? `${drawingPoints[0][0].toFixed(4)}, ${drawingPoints[0][1].toFixed(4)}` : "Belum dipilih"}</span>
                   </div>
+                  <div className="flex gap-2">
+                    <button 
+                      type="button" 
+                      onClick={() => { 
+                        setIsDrawing(!isDrawing); 
+                        if (!isDrawing && drawingPoints.length === 0) {
+                          alert("Klik di peta untuk menentukan lokasi device");
+                        }
+                      }} 
+                      className={`flex-1 py-3 rounded-xl border-2 border-dashed font-black text-[10px] uppercase transition-all ${isDrawing ? 'bg-indigo-600 text-white animate-pulse' : 'bg-white text-indigo-600 hover:bg-indigo-50'}`}
+                    >
+                      {isDrawing ? "🎯 Mode Aktif - Klik Peta" : "📍 Tentukan Lokasi"}
+                    </button>
+                    {drawingPoints.length > 0 && (
+                      <button 
+                        type="button" 
+                        onClick={() => { 
+                          setDrawingPoints([]); 
+                          setIsDrawing(false);
+                        }} 
+                        className="px-4 py-3 bg-red-500 text-white rounded-xl font-black text-[10px] uppercase hover:bg-red-600"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  {drawingPoints.length > 0 && (
+                    <div className="p-2 bg-white rounded-lg border border-indigo-200">
+                      <p className="text-[9px] text-indigo-700 font-bold">✅ Lokasi terpilih: {drawingPoints[0][0].toFixed(6)}, {drawingPoints[0][1].toFixed(6)}</p>
+                    </div>
+                  )}
                 </div>
                 {(activeTab === "features" && formData.type === "Point" && formData.category !== "bencana") && (
                   <div className="grid grid-cols-6 gap-2 bg-slate-50 p-2 rounded-xl border">
@@ -750,8 +800,19 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
                 )}
               </div>
               <div className="p-4 border-t bg-slate-50 flex gap-3 shrink-0">
-                <button type="button" disabled={loading} onClick={handleSave} className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-black uppercase text-[10px] shadow-lg disabled:opacity-50">SIMPAN PERUBAHAN</button>
-                <button type="button" onClick={() => setIsEditing(false)} className="px-6 py-3 bg-white border-2 text-slate-600 rounded-xl font-black uppercase text-[10px]">BATAL</button>
+                <button 
+                  type="button" 
+                  disabled={loading || drawingPoints.length === 0} 
+                  onClick={handleSave} 
+                  className={`flex-1 py-3 rounded-xl font-black uppercase text-[10px] shadow-lg transition-all ${
+                    loading || drawingPoints.length === 0 
+                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed' 
+                      : 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95'
+                  }`}
+                >
+                  {loading ? '⏳ Menyimpan...' : '💾 SIMPAN PERUBAHAN'}
+                </button>
+                <button type="button" onClick={() => { setIsEditing(false); setDrawingPoints([]); }} className="px-6 py-3 bg-white border-2 text-slate-600 rounded-xl font-black uppercase text-[10px] hover:bg-slate-50">BATAL</button>
               </div>
             </div>
           )}
@@ -790,7 +851,20 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
         <MapContainer center={[-7.36, 109.68]} zoom={11} maxBounds={[[-7.7, 109.2], [-7.0, 110.1]]} className="h-full w-full" zoomControl={false}>
           <ZoomControl position="topright" /><ScaleControl position="bottomright" /><TileLayer url={tileUrl} attribution={tileAttribution} />
           <FlyTo target={mapTarget} />
-          <DrawingHandler active={isDrawing} type={formData.type} points={drawingPoints} onAddPoint={(lat:any, lng:any) => { if(activeTab==="reports" || formData.type==="Point") { setDrawingPoints([[lat, lng]]); setIsDrawing(false); } else setDrawingPoints((p:any) => [...p, [lat, lng]]); }} onFinish={() => setIsDrawing(false)} />
+          <DrawingHandler 
+            active={isDrawing} 
+            type={formData?.type || "Point"} 
+            points={drawingPoints} 
+            onAddPoint={(lat:any, lng:any) => { 
+              if(activeTab==="reports" || formData?.type==="Point") { 
+                setDrawingPoints([[lat, lng]]); 
+                setIsDrawing(false); 
+              } else {
+                setDrawingPoints((p:any) => [...p, [lat, lng]]); 
+              }
+            }} 
+            onFinish={() => setIsDrawing(false)} 
+          />
           {activeTab === "devices" && showDeviceLinks && deviceLinkEdges.map((e) => {
             const a: LatLng = [e.a.lat, e.a.lng];
             const b: LatLng = [e.b.lat, e.b.lng];
@@ -806,6 +880,29 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
               />
             );
           })}
+          
+          {/* Temporary drawing marker */}
+          {isDrawing && drawingPoints.length > 0 && (
+            <Marker
+              position={drawingPoints[0]}
+              icon={L.divIcon({
+                html: `<div style="background:#6366f1;color:white;border-radius:50%;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px;border:3px solid white;box-shadow:0 4px 8px rgba(0,0,0,0.3);animation:pulse 1.5s infinite;">
+                  <i class="fa-solid fa-location-dot" style="font-size:16px;"></i>
+                </div>`,
+                className: 'drawing-marker',
+                iconSize: [40, 40],
+                iconAnchor: [20, 20]
+              })}
+            >
+              <Popup>
+                <div className="text-center">
+                  <p className="font-black text-xs">Lokasi Dipilih</p>
+                  <p className="text-[9px] text-gray-500">{drawingPoints[0][0].toFixed(4)}, {drawingPoints[0][1].toFixed(4)}</p>
+                </div>
+              </Popup>
+            </Marker>
+          )}
+          
           {activeTab === "features" && Array.isArray(features) && features.map(f => {
             const g = JSON.parse(f.geometry);
             const isDis = f.category === "bencana"; const cfg = isDis ? (DISASTER_MAP[f.icon] || { color: f.color, icon: "fa-triangle-exclamation" }) : null;

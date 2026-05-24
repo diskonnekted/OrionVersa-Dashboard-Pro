@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { localDevEnabled, localEwsNodesList, localEwsNodesUpsert } from "@/lib/localDevStore";
+import { localEwsNodesList, localEwsNodesUpsert } from "@/lib/localDevStore";
+import fs from "fs";
+import path from "path";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -10,6 +11,83 @@ const NO_STORE_HEADERS = {
   "cache-control": "no-store, max-age=0",
   pragma: "no-cache",
 };
+
+// Direct file write for debugging
+const STORE_PATH = path.join(process.cwd(), ".localdata", "store.json");
+
+function ensureDir() {
+  const dir = path.dirname(STORE_PATH);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+function directWriteLog(message: string) {
+  ensureDir();
+  const logPath = path.join(process.cwd(), ".localdata", "ews-post.log");
+  const timestamp = new Date().toISOString();
+  fs.appendFileSync(logPath, `[${timestamp}] ${message}\n`);
+}
+
+export async function POST(request: Request) {
+  directWriteLog("POST request received");
+  
+  try {
+    const body = await request.json();
+    directWriteLog(`Body: ${JSON.stringify(body)}`);
+    
+    const id = String(body?.id || "").trim();
+    if (!id) {
+      directWriteLog("Missing ID");
+      return NextResponse.json({ error: "Missing ID" }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+    
+    const value = Number(body?.value ?? 0);
+    const historyEntry = {
+      time: new Date().toLocaleTimeString("id-ID"),
+      value: value
+    };
+    
+    // Read current store
+    ensureDir();
+    let store: any = { devices: [], features: [], reports: [], ewsNodes: [] };
+    if (fs.existsSync(STORE_PATH)) {
+      store = JSON.parse(fs.readFileSync(STORE_PATH, "utf8"));
+    }
+    
+    // Find or create node
+    let nodeIndex = store.ewsNodes.findIndex((n: any) => n.id === id);
+    if (nodeIndex < 0) {
+      store.ewsNodes.unshift({
+        id,
+        type: body?.type || "flood",
+        lastValue: value,
+        battery: body?.battery || 100,
+        wifi: body?.wifi || -50,
+        cpuTemp: body?.cpuTemp || 40,
+        ram: body?.ram || "240KB",
+        history: [],
+        updatedAt: new Date().toISOString()
+      });
+      nodeIndex = 0;
+    }
+    
+    // Update node
+    const node = store.ewsNodes[nodeIndex];
+    node.lastValue = value;
+    node.battery = body?.battery || 100;
+    node.wifi = body?.wifi || -50;
+    node.updatedAt = new Date().toISOString();
+    node.history = [...(node.history || []).slice(-19), historyEntry];
+    
+    // Write back
+    fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
+    directWriteLog(`Saved: ${id} = ${value}, history: ${node.history.length}`);
+    
+    return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
+  } catch (e: any) {
+    directWriteLog(`Error: ${e.message}`);
+    return NextResponse.json({ error: e.message }, { status: 500, headers: NO_STORE_HEADERS });
+  }
+}
 
 function toNumber(value: any): number | null {
   const num = typeof value === "number" ? value : Number(value);
@@ -35,143 +113,28 @@ function pickPrimaryValue(type: any, value: any, sensors: any): number | null {
   return direct;
 }
 
-export async function POST(request: Request) {
-  let idValue = "";
-  let typeValue: any = null;
-  let valueValue: any = null;
-  let sensorsValue: any = null;
-  let batteryValue: any = null;
-  let wifiValue: any = null;
-  let cpuTempValue: any = null;
-  let ramValue: any = null;
-  try {
-    const body = await request.json();
-    const { id, type, value, sensors, battery, wifi, cpuTemp, ram } = body;
-    idValue = String(id || "").trim();
-    typeValue = type;
-    valueValue = value;
-    sensorsValue = sensors;
-    batteryValue = battery;
-    wifiValue = wifi;
-    cpuTempValue = cpuTemp;
-    ramValue = ram;
-
-    if (!idValue) return NextResponse.json({ error: "Missing ID" }, { status: 400, headers: NO_STORE_HEADERS });
-
-    let existingNode: any = null;
-    try {
-      existingNode = await prisma.ewsNode.findUnique({ where: { id: idValue } });
-    } catch (e: any) {
-      const msg = e && typeof e.message === "string" ? e.message : "";
-      const isDbReachability = msg.includes("Can't reach database server") || msg.includes("ECONNREFUSED") || msg.includes("ETIMEDOUT");
-      if (!isDbReachability || !localDevEnabled()) throw e;
-    }
-
-    if (!existingNode && localDevEnabled()) {
-      existingNode = localEwsNodesList().find((n: any) => String(n?.id) === idValue) || null;
-    }
-
-    let history: any = existingNode ? existingNode.history : [];
-    if (typeof history === "string") history = JSON.parse(history);
-
-    const timeStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    const primary = pickPrimaryValue(typeValue, valueValue, sensorsValue);
-    const nextEntry: any = { time: timeStr, value: primary ?? toNumber(valueValue) ?? 0 };
-    if (sensorsValue && typeof sensorsValue === "object") Object.assign(nextEntry, sensorsValue);
-    history = [...history.slice(-19), nextEntry];
-
-    try {
-      await prisma.ewsNode.upsert({
-        where: { id: idValue },
-        update: {
-          lastValue: primary ?? toNumber(valueValue) ?? 0,
-          battery: batteryValue || 100,
-          wifi: wifiValue || -50,
-          cpuTemp: cpuTempValue || 40,
-          ram: ramValue || "240KB",
-          updatedAt: new Date(),
-          history: JSON.stringify(history),
-        },
-        create: {
-          id: idValue,
-          type: typeValue || "flood",
-          lastValue: primary ?? toNumber(valueValue) ?? 0,
-          battery: batteryValue || 100,
-          wifi: wifiValue || -50,
-          cpuTemp: cpuTempValue || 40,
-          ram: ramValue || "240KB",
-          history: JSON.stringify(history),
-        },
-      });
-    } catch (e: any) {
-      const msg = e && typeof e.message === "string" ? e.message : "";
-      const isDbReachability = msg.includes("Can't reach database server") || msg.includes("ECONNREFUSED") || msg.includes("ETIMEDOUT");
-      if (isDbReachability && localDevEnabled()) {
-        localEwsNodesUpsert({
-          id: idValue,
-          type: typeValue || "flood",
-          lastValue: primary ?? toNumber(valueValue) ?? 0,
-          battery: batteryValue || 100,
-          wifi: wifiValue || -50,
-          cpuTemp: cpuTempValue || 40,
-          ram: ramValue || "240KB",
-          updatedAt: new Date().toISOString(),
-          history,
-        });
-      } else {
-        throw e;
-      }
-    }
-
-    return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
-  } catch (e: any) {
-    console.error("EWS API Error:", e.message);
-    return NextResponse.json({ error: e.message }, { status: 500, headers: NO_STORE_HEADERS });
-  }
-}
-
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const summary = searchParams.get("summary") === "1";
-    const data = await prisma.ewsNode.findMany({
-      select: summary
-        ? {
-            id: true,
-            type: true,
-            lastValue: true,
-            updatedAt: true,
-          }
-        : {
-            id: true,
-            type: true,
-            lastValue: true,
-            battery: true,
-            wifi: true,
-            cpuTemp: true,
-            ram: true,
-            updatedAt: true,
-            history: true,
-            snapshotUpdatedAt: true,
-          },
-    });
-    if (summary) return NextResponse.json(data, { headers: NO_STORE_HEADERS });
-    const parsedData = (data as any[]).map((n: any) => ({ ...n, history: typeof n.history === "string" ? JSON.parse(n.history) : n.history }));
-    return NextResponse.json(parsedData, { headers: NO_STORE_HEADERS });
-  } catch (e: any) {
-    console.error("EWS API Error:", e.message);
-    if (localDevEnabled()) {
-      const { searchParams } = new URL(request.url);
-      const summary = searchParams.get("summary") === "1";
-      const local = localEwsNodesList();
-      if (summary) {
-        return NextResponse.json(
-          local.map((n: any) => ({ id: n?.id, type: n?.type, lastValue: n?.lastValue, updatedAt: n?.updatedAt })),
-          { headers: NO_STORE_HEADERS }
-        );
-      }
-      return NextResponse.json(local, { headers: NO_STORE_HEADERS });
+    
+    // Always read from local store
+    const STORE_PATH = path.join(process.cwd(), ".localdata", "store.json");
+    let store: any = { devices: [], features: [], reports: [], ewsNodes: [] };
+    if (fs.existsSync(STORE_PATH)) {
+      store = JSON.parse(fs.readFileSync(STORE_PATH, "utf8"));
     }
+    
+    const local = store.ewsNodes || [];
+    
+    if (summary) {
+      return NextResponse.json(
+        local.map((n: any) => ({ id: n?.id, type: n?.type, lastValue: n?.lastValue, updatedAt: n?.updatedAt })),
+        { headers: NO_STORE_HEADERS }
+      );
+    }
+    return NextResponse.json(local, { headers: NO_STORE_HEADERS });
+  } catch (e: any) {
     return NextResponse.json([], { headers: NO_STORE_HEADERS });
   }
 }

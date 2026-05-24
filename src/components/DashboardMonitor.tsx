@@ -161,7 +161,7 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
   const [stations, setStations] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [target, setTarget] = useState<[number, number] | null>(null);
-  const [petaDesa, setPetaDesa] = useState<any>(null);
+  const [petaDesa, setPetaDesa] = useState<any>(null); // Blue boundaries from Explorer
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const tileUrl =
     mapTheme === "dark"
@@ -216,9 +216,13 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
   const selectedLiveMeta = useMemo(() => {
     if (!selectedDevice) return { isStale: true, lastUpdatedAtMs: null as number | null, ageSec: null as number | null };
     const lastUpdatedAtMs = getUpdatedAtMs((selectedDevice as any).updatedAt);
-    if (lastUpdatedAtMs === null) return { isStale: true, lastUpdatedAtMs: null, ageSec: null };
+    if (lastUpdatedAtMs === null) {
+      console.log("[Monitor] Device updatedAt is null/invalid:", (selectedDevice as any).updatedAt);
+      return { isStale: true, lastUpdatedAtMs: null, ageSec: null };
+    }
     const ageSec = Math.max(0, Math.floor((nowMs - lastUpdatedAtMs) / 1000));
-    const isStale = ageSec > 12;
+    const isStale = ageSec > 120; // Extended to 120 seconds (2 minutes)
+    console.log(`[Monitor] Device: ${selectedDevice.id}, updatedAt: ${(selectedDevice as any).updatedAt}, age: ${ageSec}s, stale: ${isStale}`);
     return { isStale, lastUpdatedAtMs, ageSec };
   }, [selectedDevice, nowMs]);
 
@@ -243,6 +247,7 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
   useEffect(() => {
     fetchLive();
     fetchStations();
+    // Load village boundaries from Explorer's source (blue style)
     fetch("/sungai/data/peta_desa.geojson", { cache: "force-cache" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -554,7 +559,9 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
                             <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest px-2 leading-snug">
                               Menunggu data...
                               <div className="mt-1 text-[9px] tracking-wider font-black">
-                                {selectedLiveMeta.isStale ? "Status: STALE (tidak ada push baru)" : "Status: LIVE (menunggu 2 sampel)"}
+                                {selectedLiveMeta.isStale 
+                                  ? `Status: STALE (${selectedLiveMeta.ageSec ? `${selectedLiveMeta.ageSec}s lalu` : "tidak ada data"})` 
+                                  : `Status: LIVE (menunggu ${2 - series.length} sampel lagi)`}
                               </div>
                             </div>
                           );
@@ -575,13 +582,14 @@ export default function DashboardMonitor({ mapTheme = "light" }: { mapTheme?: "l
           <ZoomControl position="topright" /><ScaleControl position="bottomright" />
           <TileLayer url={tileUrl} attribution={tileAttribution} />
           <FlyTo target={target} />
+          {/* Village boundaries from Explorer (neutral slate gray, thin, non-intrusive) */}
           {petaDesa && (
-            <GeoJSON 
-              data={petaDesa} 
-              style={{ color: "#64748b", weight: 1, fillOpacity: 0.1, fillColor: "#cbd5e1" } as any}
+            <GeoJSON
+              data={petaDesa}
+              style={() => ({ color: "#94a3b8", weight: 1, opacity: 0.5, fillOpacity: 0, fillColor: "#94a3b8" } as any)}
               onEachFeature={(feature: any, layer: any) => {
-                if (feature.properties) {
-                  layer.bindPopup(`<div class="text-[10px] font-black uppercase">${feature.properties.Nama_Desa_ || feature.properties.name || "Desa"}</div>`);
+                if (feature.properties?.Nama_Desa_) {
+                  layer.bindTooltip(feature.properties.Nama_Desa_, { sticky: true, className: "text-[9px] font-bold" });
                 }
               }}
             />

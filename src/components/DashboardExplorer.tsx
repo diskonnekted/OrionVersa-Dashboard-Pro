@@ -22,7 +22,7 @@ async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
 }
 
 const LAYERS_CONFIG = [
-  { id: "desa", name: "Batas Desa", file: "peta_desa.geojson", color: "#3b82f6", cat: "Administrasi", icon: "fa-map" },
+  { id: "desa", name: "Batas Desa", file: "peta_desa.geojson", color: "#94a3b8", cat: "Administrasi", icon: "fa-map" },
   { id: "batas_bnpb", name: "Batas Administrasi (BNPB)", type: "arcgis_image", url: "https://gis.bnpb.go.id/server/rest/services/Basemap/batas_administrasi/MapServer/export?F=image&FORMAT=PNG32&TRANSPARENT=true&SIZE=1158%2C973&BBOX=12174009.783704797%2C-851188.7588369228%2C12238542.493225245%2C-796965.6790757853&BBOXSR=3857&IMAGESR=3857&DPI=90", bounds: [[-7.646, 109.361], [-7.157, 109.940]], color: "#64748b", cat: "Administrasi", icon: "fa-map-location-dot" },
   { id: "sungai_garis_kab", name: "Sungai (Garis Detil)", file: "KAB. BANJARNEGARA/sungai", color: "#3b82f6", cat: "Hidrologi", icon: "fa-water" },
   { id: "sungai_area_kab", name: "Sungai (Area)", file: "KAB. BANJARNEGARA/sungai_area.geojson", color: "#0ea5e9", cat: "Hidrologi", icon: "fa-water" },
@@ -103,7 +103,7 @@ export default function DashboardExplorer({ mapTheme = "light" }: { mapTheme?: "
   const [expandedYear, setExpandedYear] = useState<string | null>(null);
   const [dataCache, setDataCache] = useState<Record<string, any>>({});
   const [mousePos, setMousePos] = useState("-");
-  const [boundary, setBoundary] = useState<any>(null);
+  const [boundary, setBoundary] = useState<any>(null); // Removed - use peta_desa (blue) instead
   const [dynamicMarkers, setDynamicMarkers] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
@@ -126,7 +126,7 @@ export default function DashboardExplorer({ mapTheme = "light" }: { mapTheme?: "
   const gibsModisTrueColorUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${gibsDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg`;
   const gibsImergRainRateUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${gibsDate}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
 
-  useEffect(() => { fetch("/sungai/data/batas-admin.geojson").then(r=>r.json()).then(d=>setBoundary(d)).catch(()=>{}); }, []);
+  // Removed batas-admin.geojson fetch - using peta_desa (blue) only
 
   useEffect(() => {
     fetchJsonSafe<any[]>("/sungai/api/locations", []).then(data => setDynamicMarkers(Array.isArray(data) ? data : []));
@@ -388,9 +388,9 @@ export default function DashboardExplorer({ mapTheme = "light" }: { mapTheme?: "
           <BaseTileLayer url={tileUrl} attribution={tileAttribution} />
           
           <Controller setPos={setMousePos} />
-          
-          {boundary && <GeoJSON data={{...boundary, features: boundary.features.filter((f: any) => f.geometry?.type?.includes("Polygon"))}} interactive={false} style={{ color: "#64748b", weight: 1.5, fillOpacity: 0, dashArray: "5,5" }} />}
-          
+
+          {/* Removed dashed boundary lines - using peta_desa (blue) only */}
+
           {selected.map(id => {
             const d = dataCache[id]; const cfg = LAYERS_CONFIG.find(l=>l.id===id);
             if (!cfg) return null;

@@ -102,14 +102,30 @@ export function localEwsNodesList() {
 }
 
 export function localEwsNodesUpsert(payload: any) {
+  console.log(`[LocalStore] Upsert called with:`, payload);
   const store = readStore();
+  console.log(`[LocalStore] Current nodes before upsert:`, store.ewsNodes.length);
+  
   const now = new Date().toISOString();
   const id = String(payload?.id || "").trim();
-  if (!id) return null;
-  const next = { ...payload, id, updatedAt: payload?.updatedAt || now };
+  if (!id) {
+    console.error(`[LocalStore] Empty ID, skipping upsert`);
+    return null;
+  }
+  
+  const next = { ...payload, id, updatedAt: now };
   const idx = store.ewsNodes.findIndex((n: any) => String(n?.id) === id);
-  if (idx >= 0) store.ewsNodes[idx] = { ...store.ewsNodes[idx], ...next };
-  else store.ewsNodes.unshift(next);
+  
+  if (idx >= 0) {
+    console.log(`[LocalStore] Updating existing node at index ${idx}`);
+    store.ewsNodes[idx] = { ...store.ewsNodes[idx], ...next };
+  } else {
+    console.log(`[LocalStore] Creating new node`);
+    store.ewsNodes.unshift(next);
+  }
+  
   writeStore(store);
+  console.log(`[LocalStore] Saved! Total nodes: ${store.ewsNodes.length}`);
+  
   return store.ewsNodes.find((n: any) => String(n?.id) === id) || null;
 }
