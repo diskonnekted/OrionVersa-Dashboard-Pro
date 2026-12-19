@@ -47,7 +47,16 @@ const DISASTER_MAP: Record<string, { color: string, icon: string }> = {
   "Banjir": { color: "#3b82f6", icon: "fa-house-flood-water" },
   "Kebakaran": { color: "#ef4444", icon: "fa-fire" },
   "Angin Kencang": { color: "#06b6d4", icon: "fa-wind" },
-  "Gempa Bumi": { color: "#f59e0b", icon: "fa-house-crack" }
+  "Gempa Bumi": { color: "#f59e0b", icon: "fa-house-crack" },
+  "Tanah Longsor": { color: "#a855f7", icon: "fa-hill-rockslide" },
+  "Rumah Roboh": { color: "#64748b", icon: "fa-house" },
+  "Kecelakaan": { color: "#f97316", icon: "fa-car-burst" },
+  "Orang Hilang": { color: "#6366f1", icon: "fa-person-circle-question" },
+  "Kekeringan": { color: "#eab308", icon: "fa-sun" },
+  "Pohon Tumbang": { color: "#16a34a", icon: "fa-tree" },
+  "Letusan Gunung Api": { color: "#dc2626", icon: "fa-volcano" },
+  "Petir": { color: "#facc15", icon: "fa-bolt" },
+  "Tidak Terklasifikasi": { color: "#94a3b8", icon: "fa-circle-question" }
 };
 
 // Soil danger level mapping based on characteristics
@@ -98,6 +107,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
   const [villageStats, setVillageStats] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [failedDataFiles, setFailedDataFiles] = useState<string[]>([]);
   const [progress, setProgress] = useState(0);
   const stopRef = useRef(false);
   const activeToolRef = useRef(activeTool);
@@ -125,11 +135,11 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
   useEffect(() => {
     const files = [
       "peta_desa.geojson", 
-      "bencana-banjarnegara-2025.geojson", 
-      "bencana-banjarnegara-2024.geojson", 
-      "bencana-banjarnegara-2023.geojson", 
-      "bencana-banjarnegara-2022.geojson", 
-      "bencana-banjarnegara-2021.geojson",
+      "bencana-banjarnegara-2025.normalized.geojson",
+      "bencana-banjarnegara-2024.normalized.geojson",
+      "bencana-banjarnegara-2023.normalized.geojson",
+      "bencana-banjarnegara-2022.normalized.geojson",
+      "bencana-banjarnegara-2021.normalized.geojson",
       "tanah-jateng.geojson",  // Soil data
       "sungai.geojson",         // River data for risk calculation
       "jalan.geojson",          // Road data for infrastructure analysis
@@ -140,10 +150,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
     
     const checkComplete = () => {
       loadedCount++;
-      if (loadedCount >= totalFiles) {
-        console.log("All data loaded!");
-        setIsInitializing(false);
-      }
+      if (loadedCount >= totalFiles) setIsInitializing(false);
     };
     
     files.forEach(f => {
@@ -161,7 +168,8 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
           })
           .catch(e => {
             console.error(`Error fetching ${f}:`, e.message);
-            checkComplete(); // Still count it even if error
+            setFailedDataFiles(p => p.includes(f) ? p : [...p, f]);
+            checkComplete();
           });
       } else {
         checkComplete(); // Already loaded
@@ -171,7 +179,10 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
     fetchJsonSafe<any[]>("/sungai/api/locations", []).then(d => {
       setData(p => ({ ...p, dynamic: d }));
       checkComplete();
-    }).catch(() => checkComplete());
+    }).catch(() => {
+      setFailedDataFiles(p => p.includes("locations API") ? p : [...p, "locations API"]);
+      checkComplete();
+    });
   }, []);
 
   const handleVillageClick = async (feature: any) => {
@@ -206,7 +217,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
       
       // Count disasters per type and per year
       ["2025","2024","2023","2022","2021"].forEach(y => {
-        const d = data[`bencana-banjarnegara-${y}.geojson`];
+        const d = data[`bencana-banjarnegara-${y}.normalized.geojson`];
         if (!d) {
           console.warn(`Data bencana tahun ${y} tidak tersedia`);
           return;
@@ -224,7 +235,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
         
         // Count by type
         pointsInVillage.forEach((p: any) => {
-          const jenis = p.properties["JENIS KEJADIAN"] || p.properties.jenis || "Lainnya";
+          const jenis = p.properties?.event_type || "Tidak Terklasifikasi";
           disasterByType[jenis] = (disasterByType[jenis] || 0) + 1;
         });
       });
@@ -324,7 +335,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
   const runAnalysis = async (toolId: string) => {
     setLoading(true); setProgress(0); stopRef.current = false;
     let allDisasters: any[] = [];
-    ["2025","2024","2023","2022","2021"].forEach(y => { if(data[`bencana-banjarnegara-${y}.geojson`]) allDisasters.push(...data[`bencana-banjarnegara-${y}.geojson`].features); });
+    ["2025","2024","2023","2022","2021"].forEach(y => { if(data[`bencana-banjarnegara-${y}.normalized.geojson`]) allDisasters.push(...data[`bencana-banjarnegara-${y}.normalized.geojson`].features); });
     const disasterPoints = turf.featureCollection(allDisasters.filter(f => f.geometry.type === "Point"));
 
     if (toolId === "hotspot") {
@@ -564,6 +575,12 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 min-h-0 space-y-3 scrollbar-thin">
+          {failedDataFiles.length > 0 && (
+            <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900">
+              <p className="text-[9px] font-black uppercase">Data parsial</p>
+              <p className="text-[10px] mt-1 leading-snug">Sebagian sumber tidak dapat dimuat. Hasil analisis tidak mencakup: {failedDataFiles.join(", ")}</p>
+            </div>
+          )}
           {!activeTool ? (
             <div className="space-y-2">
               <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-2 mb-4">Pilih Instrumen</h4>
@@ -770,7 +787,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
                       <div className="w-10 h-10 bg-red-500/20 rounded-lg flex items-center justify-center text-red-500 font-black">{villageStats.landslides}</div>
                       <div>
                         <p className="text-[8px] opacity-50 uppercase font-black">Total Bencana</p>
-                        <p className="text-[10px] font-bold">Terdata historis (2021-2024)</p>
+                        <p className="text-[10px] font-bold">Terdata historis (2021-2025)</p>
                       </div>
                     </div>
 

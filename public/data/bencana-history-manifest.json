@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "years": {
+    "2021": {
+      "source": "bencana-banjarnegara-2021.geojson",
+      "output": "bencana-banjarnegara-2021.normalized.geojson",
+      "source_features": 275,
+      "normalized_features": 275,
+      "non_point_skipped": 0,
+      "outside_banjarnegara_boundary": 0,
+      "unclassified_type": 0
+    },
+    "2022": {
+      "source": "bencana-banjarnegara-2022.geojson",
+      "output": "bencana-banjarnegara-2022.normalized.geojson",
+      "source_features": 296,
+      "normalized_features": 269,
+      "non_point_skipped": 0,
+      "outside_banjarnegara_boundary": 27,
+      "unclassified_type": 0
+    },
+    "2023": {
+      "source": "bencana-banjarnegara-2023.geojson",
+      "output": "bencana-banjarnegara-2023.normalized.geojson",
+      "source_features": 106,
+      "normalized_features": 105,
+      "non_point_skipped": 0,
+      "outside_banjarnegara_boundary": 1,
+      "unclassified_type": 3
+    },
+    "2024": {
+      "source": "bencana-banjarnegara-2024.geojson",
+      "output": "bencana-banjarnegara-2024.normalized.geojson",
+      "source_features": 17,
+      "normalized_features": 17,
+      "non_point_skipped": 0,
+      "outside_banjarnegara_boundary": 0,
+      "unclassified_type": 0
+    },
+    "2025": {
+      "source": "bencana-banjarnegara-2025.geojson",
+      "output": "bencana-banjarnegara-2025.normalized.geojson",
+      "source_features": 13,
+      "normalized_features": 13,
+      "non_point_skipped": 0,
+      "outside_banjarnegara_boundary": 0,
+      "unclassified_type": 0
+    }
+  }
+}
