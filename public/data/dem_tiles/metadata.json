@@ -1,0 +1,14 @@
+{
+  "name": "DEM Banjarnegara (SRTM 30m)",
+  "bounds": [
+    109.36125,
+    -7.540972222222223,
+    109.91791666666667,
+    -7.170972222222223
+  ],
+  "minElev": 20.0,
+  "maxElev": 2384.021484375,
+  "minZoom": 9,
+  "maxZoom": 13,
+  "tileUrl": "/sungai/data/dem_tiles/{z}/{x}/{y}.png"
+}
