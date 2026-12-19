@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { BellRing, Wifi, Database, Globe, Moon, Sun } from "lucide-react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
@@ -37,16 +36,7 @@ export default function MapComponent() {
   const [ewsAlert, setEwsAlert] = useState(false);
   const [reportAlert, setReportAlert] = useState(false);
   const [mapTheme, setMapTheme] = useState<"light" | "dark">("light");
-  const router = useRouter();
-
   useEffect(() => {
-    // 0. Auth Protection
-    const user = localStorage.getItem("orion_user");
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-
     const checkAlerts = async () => {
       try {
         // 1. Check EWS Danger Signals
@@ -70,7 +60,7 @@ export default function MapComponent() {
       checkAlerts();
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [router, ewsAlert, reportAlert]);
+  }, [ewsAlert, reportAlert]);
 
   useEffect(() => {
     const saved = localStorage.getItem("orion_map_theme");

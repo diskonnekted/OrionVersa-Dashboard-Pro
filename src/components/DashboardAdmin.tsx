@@ -174,7 +174,6 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
   const [user, setUser] = useState<any>(null);
   const [showDeviceLinks, setShowDeviceLinks] = useState(true);
   const [deviceLinkStyle, setDeviceLinkStyle] = useState<DeviceLinkStyle>("curve");
-  const router = useRouter();
   const tileUrl =
     mapTheme === "dark"
       ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
@@ -186,11 +185,7 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
 
   useEffect(() => {
     const savedUser = JSON.parse(localStorage.getItem("orion_user") || "null");
-    if (!savedUser) {
-      router.push("/login");
-      return;
-    }
-    setUser(savedUser);
+    setUser(savedUser || { role: "ADMIN", name: "Public User" });
     fetch("/sungai/data/peta_desa.geojson").then(r=>r.json()).then(d=>setVillageGeo(d));
     loadData();
     const intv = setInterval(() => setPulse(p => !p), 800);
@@ -199,7 +194,7 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
 
   const handleLogout = () => {
     localStorage.removeItem("orion_user");
-    router.push("/login");
+    setUser({ role: "PUBLIC", name: "Public User" });
   };
 
   const isAdmin = user?.role === "ADMIN";
