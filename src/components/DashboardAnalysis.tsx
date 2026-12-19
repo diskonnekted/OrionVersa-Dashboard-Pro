@@ -354,7 +354,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
         console.log(`Roads: ${roads.features?.length || 0}, Buildings: ${buildings.features?.length || 0}`);
         
         // Simplify rivers lebih agresif untuk speed
-        const simplifiedRivers = turf.simplify(rivers, {tolerance: 0.01, highAccuracy: false});
+        const simplifiedRivers = turf.simplify(rivers, {tolerance: 0.01});
         const riverBuffer = turf.buffer(simplifiedRivers, 0.15, {units:'kilometers'});
         
         // Simplify disaster points cluster
@@ -409,7 +409,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
         
         // Sample buildings secara merata
         const step = Math.max(1, Math.floor(buildingFeatures.length / maxBuildings));
-        const sampledBuildings = buildingFeatures.filter((_, idx) => idx % step === 0).slice(0, maxBuildings);
+        const sampledBuildings = buildingFeatures.filter((_building: typeof buildingFeatures[number], idx: number) => idx % step === 0).slice(0, maxBuildings);
         
         console.log(`Processing ${sampledBuildings.length} buildings (sampled from ${buildingFeatures.length})`);
 
@@ -790,7 +790,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
                                     <i className={`fa-solid ${config.icon} text-[8px]`} style={{ color: config.color }}></i>
                                     <span className="font-bold">{type}</span>
                                   </div>
-                                  <span className="font-black" style={{ color: config.color }}>{count}</span>
+                                  <span className="font-black" style={{ color: config.color }}>{String(count)}</span>
                                 </div>
                               );
                             })}

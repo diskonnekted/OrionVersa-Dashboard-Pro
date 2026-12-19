@@ -242,7 +242,7 @@ export default function StatistikPage() {
             <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><PieChart className="w-4 h-4" /> Distribusi Jenis Bencana</h3>
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
-                <Pie data={pieData} cx="50%" cy="50%" outerRadius={100} innerRadius={40} dataKey="value" nameKey="name" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                <Pie data={pieData} cx="50%" cy="50%" outerRadius={100} innerRadius={40} dataKey="value" nameKey="name" label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}>
                   {pieData.map((entry, index) => (<Cell key={index} fill={entry.color} />))}
                 </Pie>
                 <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
