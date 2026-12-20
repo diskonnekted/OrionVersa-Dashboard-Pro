@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef, type FormEvent } from "react";
+import { fetchJsonSafe as fetchJsonSafeShared } from "@/lib/fetchJsonSafe";
+import { DISASTER_YEARS } from "@/lib/constants";
 import { 
   MapContainer, TileLayer, Marker, Popup, ZoomControl, ScaleControl, 
   GeoJSON, useMapEvents, useMap, Polyline, Polygon 
@@ -10,23 +12,7 @@ import { AlertTriangle, BellRing, ShieldAlert, Wifi, Database as DatabaseIcon, L
 import { useRouter } from "next/navigation";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
-  try {
-    const hasQuery = url.includes("?");
-    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
-    const res = await fetch(urlWithBuster, {
-      cache: "no-store",
-      headers: {
-        pragma: "no-cache",
-        "cache-control": "no-cache",
-      },
-    });
-    if (!res.ok) return fallback;
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("application/json")) return fallback;
-    return (await res.json()) as T;
-  } catch {
-    return fallback;
-  }
+  return fetchJsonSafeShared(url, fallback, { cacheBust: true, noStore: true });
 }
 
 // Helper for marker icons
@@ -172,6 +158,10 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
   const [pulse, setPulse] = useState(true);
   const [mapTarget, setMapTarget] = useState<[number, number] | null>(null);
   const [user, setUser] = useState<any>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [loginForm, setLoginForm] = useState({ username: "", password: "" });
+  const [loginError, setLoginError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
   const [showDeviceLinks, setShowDeviceLinks] = useState(true);
   const [deviceLinkStyle, setDeviceLinkStyle] = useState<DeviceLinkStyle>("curve");
   const tileUrl =
@@ -184,17 +174,54 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
       : "&copy; OpenStreetMap contributors";
 
   useEffect(() => {
-    const savedUser = JSON.parse(localStorage.getItem("orion_user") || "null");
-    setUser(savedUser || { role: "ADMIN", name: "Public User" });
+    fetch("/sungai/api/auth/session", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { user: null }))
+      .then((d) => {
+        setUser(d?.user ?? null);
+        setAuthChecked(true);
+        if (d?.user?.role === "ADMIN") loadData();
+      })
+      .catch(() => setAuthChecked(true));
     fetch("/sungai/data/peta_desa.geojson").then(r=>r.json()).then(d=>setVillageGeo(d));
-    loadData();
     const intv = setInterval(() => setPulse(p => !p), 800);
     return () => clearInterval(intv);
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem("orion_user");
-    setUser({ role: "PUBLIC", name: "Public User" });
+  const handleLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const res = await fetch("/sungai/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(loginForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(data?.error || "Login gagal");
+        return;
+      }
+      if (data?.user?.role !== "ADMIN") {
+        setLoginError("Akun ini tidak memiliki akses admin");
+        return;
+      }
+      setUser(data.user);
+      setLoginForm({ username: "", password: "" });
+      loadData();
+    } catch {
+      setLoginError("Tidak bisa menghubungi server");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/sungai/api/auth/logout", { method: "POST" }).catch(() => null);
+    setUser(null);
+    setReports([]);
+    setDevices([]);
+    setFeatures([]);
   };
 
   const isAdmin = user?.role === "ADMIN";
@@ -494,12 +521,37 @@ export default function DashboardAdmin({ mapTheme = "light" }: { mapTheme?: "lig
     { id: "#8b5cf6", label: "Ungu" }, { id: "#f59e0b", label: "Oranye" }, { id: "#1e293b", label: "Hitam" }
   ];
 
-  const DISASTER_YEARS = ["2026", "2025", "2024", "2023", "2022", "2021"];
-
   const deviceLinkEdges = useMemo(() => {
     if (activeTab !== "devices" || !showDeviceLinks) return [];
     return computeMstEdges(devices);
   }, [activeTab, devices, showDeviceLinks]);
+
+  if (!authChecked) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-slate-100">
+        <p className="text-sm text-slate-500">Memeriksa sesi…</p>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-slate-100 p-4">
+        <form onSubmit={handleLogin} className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900">Admin Login</h2>
+          <p className="mt-1 text-xs text-slate-500">Panel admin dilindungi password.</p>
+          <label className="mt-4 block text-xs font-semibold text-slate-700" htmlFor="admin-username">Username</label>
+          <input id="admin-username" value={loginForm.username} onChange={(e) => setLoginForm((f) => ({ ...f, username: e.target.value }))} autoComplete="username" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          <label className="mt-3 block text-xs font-semibold text-slate-700" htmlFor="admin-password">Password</label>
+          <input id="admin-password" type="password" value={loginForm.password} onChange={(e) => setLoginForm((f) => ({ ...f, password: e.target.value }))} autoComplete="current-password" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          {loginError && <p className="mt-3 text-xs text-red-600">{loginError}</p>}
+          <button type="submit" disabled={loginLoading} className="mt-4 w-full rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            {loginLoading ? "Masuk…" : "Masuk"}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full w-full bg-slate-100 font-sans overflow-hidden absolute inset-0">

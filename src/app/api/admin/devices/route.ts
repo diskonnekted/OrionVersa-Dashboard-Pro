@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { localDevicesDelete, localDevicesList, localDevicesUpsert } from "@/lib/localDevStore";
+import { getAdminSession } from "@/lib/session";
 
 const NO_STORE_HEADERS = {
   "cache-control": "no-store, max-age=0",
@@ -17,6 +18,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
   try {
     const body = await request.json();
     const { id, name, location, sensor_code, type, status, latitude, longitude, description } = body;
@@ -51,6 +56,10 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

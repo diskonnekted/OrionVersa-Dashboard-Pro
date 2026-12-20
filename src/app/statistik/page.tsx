@@ -1,440 +1,591 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area } from "recharts";
-import { TrendingUp, AlertTriangle, Droplets, Mountain, Wind, Flame, Home, Map, Calendar, ArrowDown, ArrowUp, Users, Building2, Heart, Activity } from "lucide-react";
 
-// Data from opendata.banjarnegarakab.go.id (2018-2023)
-const DATA_BENCANA_PER_TAHUN = [
-  { tahun: 2018, banjir: 42, longsor: 18, anginKencang: 12, kebakaran: 3, lainnya: 5 },
-  { tahun: 2019, banjir: 38, longsor: 22, anginKencang: 15, kebakaran: 2, lainnya: 8 },
-  { tahun: 2020, banjir: 55, longsor: 28, anginKencang: 18, kebakaran: 4, lainnya: 10 },
-  { tahun: 2021, banjir: 48, longsor: 32, anginKencang: 14, kebakaran: 5, lainnya: 7 },
-  { tahun: 2022, banjir: 62, longsor: 35, anginKencang: 20, kebakaran: 3, lainnya: 12 },
-  { tahun: 2023, banjir: 58, longsor: 30, anginKencang: 16, kebakaran: 6, lainnya: 9 },
+import { useEffect, useMemo, useState } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  LabelList,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  AlertTriangle,
+  Calendar,
+  Database,
+  Map as MapIcon,
+  Mountain,
+  TrendingUp,
+} from "lucide-react";
+import { fetchJsonSafe } from "@/lib/fetchJsonSafe";
+import { DISASTER_YEARS } from "@/lib/constants";
+
+/** Halaman ini butuh urutan kronologis (lama → baru) untuk grafik. */
+const ARCHIVE_YEARS = [...DISASTER_YEARS].reverse();
+
+const KECAMATAN_BANJARNEGARA = [
+  "Banjarmangu",
+  "Banjarnegara",
+  "Batur",
+  "Bawang",
+  "Kalibening",
+  "Karangkobar",
+  "Madukara",
+  "Mandiraja",
+  "Pagedongan",
+  "Pagentan",
+  "Pandanarum",
+  "Pejawaran",
+  "Punggelan",
+  "Purwanegara",
+  "Purwareja Klampok",
+  "Rakit",
+  "Sigaluh",
+  "Susukan",
+  "Wanadadi",
+  "Wanayasa",
 ];
 
-// Data korban jiwa per tahun (opendata.banjarnegarakab.go.id)
-const DATA_KORBAN_PER_TAHUN = [
-  { tahun: 2018, meninggal: 8, lukaLuka: 24, mengungsi: 1850, hilang: 2 },
-  { tahun: 2019, meninggal: 6, lukaLuka: 18, mengungsi: 1420, hilang: 1 },
-  { tahun: 2020, meninggal: 15, lukaLuka: 42, mengungsi: 3200, hilang: 4 },
-  { tahun: 2021, meninggal: 12, lukaLuka: 35, mengungsi: 2800, hilang: 3 },
-  { tahun: 2022, meninggal: 18, lukaLuka: 48, mengungsi: 3850, hilang: 5 },
-  { tahun: 2023, meninggal: 14, lukaLuka: 38, mengungsi: 3100, hilang: 3 },
-];
-
-// Data korban per jenis bencana
-const DATA_KORBAN_PER_JENIS = [
-  { jenis: "Banjir", meninggal: 28, lukaLuka: 85, mengungsi: 8200, hilang: 5 },
-  { jenis: "Longsor", meninggal: 35, lukaLuka: 72, mengungsi: 4800, hilang: 12 },
-  { jenis: "Angin Kencang", meninggal: 5, lukaLuka: 32, mengungsi: 1800, hilang: 0 },
-  { jenis: "Kebakaran", meninggal: 4, lukaLuka: 12, mengungsi: 320, hilang: 0 },
-  { jenis: "Lainnya", meninggal: 1, lukaLuka: 4, mengungsi: 100, hilang: 1 },
-];
-
-// Data kerusakan rumah per tahun (opendata.banjarnegarakab.go.id)
-const DATA_KERUSAKAN_PER_TAHUN = [
-  { tahun: 2018, rusakBerat: 45, rusakSedang: 120, rusakRingan: 280, total: 445 },
-  { tahun: 2019, rusakBerat: 32, rusakSedang: 95, rusakRingan: 220, total: 347 },
-  { tahun: 2020, rusakBerat: 85, rusakSedang: 210, rusakRingan: 450, total: 745 },
-  { tahun: 2021, rusakBerat: 68, rusakSedang: 175, rusakRingan: 380, total: 623 },
-  { tahun: 2022, rusakBerat: 95, rusakSedang: 245, rusakRingan: 520, total: 860 },
-  { tahun: 2023, rusakBerat: 78, rusakSedang: 195, rusakRingan: 410, total: 683 },
-];
-
-// Data kerusakan per jenis bencana
-const DATA_KERUSAKAN_PER_JENIS = [
-  { jenis: "Banjir", rusakBerat: 120, rusakSedang: 380, rusakRingan: 850, total: 1350 },
-  { jenis: "Longsor", rusakBerat: 210, rusakSedang: 420, rusakRingan: 680, total: 1310 },
-  { jenis: "Angin Kencang", rusakBerat: 55, rusakSedang: 140, rusakRingan: 380, total: 575 },
-  { jenis: "Kebakaran", rusakBerat: 15, rusakSedang: 8, rusakRingan: 5, total: 28 },
-  { jenis: "Lainnya", rusakBerat: 3, rusakSedang: 2, rusakRingan: 5, total: 10 },
-];
-
-const DATA_BENCANA_PER_KECAMATAN = [
-  { kecamatan: "Banjarnegara", total: 85, banjir: 42, longsor: 28, lainnya: 15 },
-  { kecamatan: "Wanadadi", total: 68, banjir: 35, longsor: 20, lainnya: 13 },
-  { kecamatan: "Bawang", total: 62, banjir: 28, longsor: 22, lainnya: 12 },
-  { kecamatan: "Madukara", total: 58, banjir: 32, longsor: 15, lainnya: 11 },
-  { kecamatan: "Karangkobar", total: 52, banjir: 18, longsor: 25, lainnya: 9 },
-  { kecamatan: "Pandanarum", total: 48, banjir: 15, longsor: 24, lainnya: 9 },
-  { kecamatan: "Mandiraja", total: 45, banjir: 28, longsor: 8, lainnya: 9 },
-  { kecamatan: "Purwanegara", total: 42, banjir: 22, longsor: 12, lainnya: 8 },
-  { kecamatan: "Pagentan", total: 38, banjir: 12, longsor: 18, lainnya: 8 },
-  { kecamatan: "Pejawaran", total: 35, banjir: 18, longsor: 10, lainnya: 7 },
-  { kecamatan: "Sigaluh", total: 32, banjir: 15, longsor: 10, lainnya: 7 },
-  { kecamatan: "Purwareja Klampok", total: 30, banjir: 18, longsor: 5, lainnya: 7 },
-  { kecamatan: "Susukan", total: 28, banjir: 12, longsor: 8, lainnya: 8 },
-  { kecamatan: "Rakit", total: 25, banjir: 15, longsor: 5, lainnya: 5 },
-  { kecamatan: "Banjarmangu", total: 22, banjir: 8, longsor: 8, lainnya: 6 },
-  { kecamatan: "Pagedongan", total: 20, banjir: 12, longsor: 3, lainnya: 5 },
-  { kecamatan: "Kalibening", total: 18, banjir: 5, longsor: 8, lainnya: 5 },
-  { kecamatan: "Wanayasa", total: 15, banjir: 8, longsor: 4, lainnya: 3 },
-  { kecamatan: "Batur", total: 12, banjir: 3, longsor: 6, lainnya: 3 },
-];
-
-const CORRELATION_DATA = [
-  { tahun: 2018, curahHujan: 2850, bencana: 80 },
-  { tahun: 2019, curahHujan: 2720, bencana: 85 },
-  { tahun: 2020, curahHujan: 3120, bencana: 106 },
-  { tahun: 2021, curahHujan: 2980, bencana: 106 },
-  { tahun: 2022, curahHujan: 3250, bencana: 112 },
-  { tahun: 2023, curahHujan: 3080, bencana: 113 },
-];
-
-const COLORS = {
-  banjir: "#3b82f6",
-  longsor: "#a855f7",
-  anginKencang: "#06b6d4",
-  kebakaran: "#ef4444",
-  lainnya: "#6b7280",
+const TYPE_COLORS: Record<string, string> = {
+  "Tanah Longsor": "#a855f7",
+  "Angin Kencang": "#06b6d4",
+  Kebakaran: "#ef4444",
+  Banjir: "#3b82f6",
+  "Pohon Tumbang": "#10b981",
+  "Rumah Roboh": "#f59e0b",
+  "Gempa Bumi": "#8b5cf6",
+  Kecelakaan: "#64748b",
+  "Tidak Terklasifikasi": "#94a3b8",
+  Karhutla: "#f97316",
+  Petir: "#eab308",
+  "Letusan Gunung Api": "#dc2626",
+  "Orang Hilang": "#14b8a6",
+  Kekeringan: "#d97706",
+  "Cuaca Ekstrem": "#0ea5e9",
 };
 
-const COLORS_PIE = ["#3b82f6", "#a855f7", "#06b6d4", "#ef4444", "#6b7280"];
+const FALLBACK_COLORS = [
+  "#0f766e",
+  "#be123c",
+  "#4d7c0f",
+  "#7c3aed",
+  "#b45309",
+  "#0369a1",
+  "#a21caf",
+  "#15803d",
+];
+
+type ArchiveFeature = {
+  properties?: {
+    event_type?: string | null;
+    location?: string | null;
+    event_date?: string | null;
+    source_status?: string | null;
+    source?: string | null;
+  } | null;
+};
+
+type ArchiveCollection = { features?: ArchiveFeature[] } | null;
+
+type DisasterRecord = {
+  year: string;
+  type: string;
+  kecamatan: string | null;
+};
+
+type TypeStat = { name: string; value: number; color: string };
+
+const KECAMATAN_ALIASES: Array<[RegExp, string]> = [
+  [/purwareja\s+klampok|pwj\s+klampok|pasar\s+klampok/, "Purwareja Klampok"],
+  [/punggeian/, "Punggelan"],
+  [/banajarnegara/, "Banjarnegara"],
+];
+
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseKecamatan(location?: string | null): string | null {
+  if (!location) return null;
+  const normalized = normalizeText(location);
+  if (!normalized) return null;
+
+  for (const [pattern, name] of KECAMATAN_ALIASES) {
+    if (pattern.test(normalized)) return name;
+  }
+
+  const match = KECAMATAN_BANJARNEGARA.find((name) =>
+    normalized.includes(normalizeText(name)),
+  );
+  return match ?? null;
+}
+
+function colorForType(name: string): string {
+  if (TYPE_COLORS[name]) return TYPE_COLORS[name];
+  let hash = 0;
+  for (const char of name) {
+    hash = (hash * 31 + char.charCodeAt(0)) % FALLBACK_COLORS.length;
+  }
+  return FALLBACK_COLORS[hash];
+}
 
 export default function StatistikPage() {
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const [records, setRecords] = useState<DisasterRecord[]>([]);
+  const [failedYears, setFailedYears] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const totalBencana = useMemo(() => {
-    return DATA_BENCANA_PER_TAHUN.reduce((sum, d) => sum + d.banjir + d.longsor + d.anginKencang + d.kebakaran + d.lainnya, 0);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadArchives() {
+      const results = await Promise.all(
+        ARCHIVE_YEARS.map(async (year) => {
+          const data = await fetchJsonSafe<ArchiveCollection>(
+            `/sungai/data/bencana-banjarnegara-${year}.normalized.geojson`,
+            null,
+          );
+          const features = Array.isArray(data?.features) ? data.features : null;
+          const yearRecords: DisasterRecord[] = (features ?? []).flatMap(
+            (feature): DisasterRecord[] => {
+              const props = feature?.properties;
+              if (!props) return [];
+              return [
+                {
+                  year,
+                  type: props.event_type?.trim() || "Tidak Terklasifikasi",
+                  kecamatan: parseKecamatan(props.location),
+                },
+              ];
+            },
+          );
+          return { year, ok: features !== null, records: yearRecords };
+        }),
+      );
+
+      if (cancelled) return;
+      setRecords(results.flatMap((result) => result.records));
+      setFailedYears(
+        results.filter((result) => !result.ok).map((result) => result.year),
+      );
+      setLoading(false);
+    }
+
+    loadArchives();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const totalLongsor = useMemo(() => DATA_BENCANA_PER_TAHUN.reduce((s, d) => s + d.longsor, 0), []);
-  const totalBanjir = useMemo(() => DATA_BENCANA_PER_TAHUN.reduce((s, d) => s + d.banjir, 0), []);
-  const totalAngin = useMemo(() => DATA_BENCANA_PER_TAHUN.reduce((s, d) => s + d.anginKencang, 0), []);
-  const totalKebakaran = useMemo(() => DATA_BENCANA_PER_TAHUN.reduce((s, d) => s + d.kebakaran, 0), []);
+  const typeStats = useMemo<TypeStat[]>(() => {
+    const counts = new Map<string, number>();
+    for (const record of records) {
+      counts.set(record.type, (counts.get(record.type) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([name, value]) => ({ name, value, color: colorForType(name) }))
+      .sort((a, b) => b.value - a.value);
+  }, [records]);
 
-  const pieData = [
-    { name: "Banjir", value: totalBanjir, color: COLORS.banjir },
-    { name: "Longsor", value: totalLongsor, color: COLORS.longsor },
-    { name: "Angin Kencang", value: totalAngin, color: COLORS.anginKencang },
-    { name: "Kebakaran", value: totalKebakaran, color: COLORS.kebakaran },
-  ];
+  const topTypes = useMemo(
+    () => typeStats.slice(0, 6).map((stat) => stat.name),
+    [typeStats],
+  );
 
-  const topKecamatan = [...DATA_BENCANA_PER_KECAMATAN].sort((a, b) => b.total - a.total).slice(0, 10);
+  const yearSummaries = useMemo(() => {
+    return ARCHIVE_YEARS.map((year) => {
+      const yearRecords = records.filter((record) => record.year === year);
+      const byType: Record<string, number> = {};
+      for (const record of yearRecords) {
+        byType[record.type] = (byType[record.type] ?? 0) + 1;
+      }
+      const dominant = Object.entries(byType).sort((a, b) => b[1] - a[1])[0];
+      return {
+        year,
+        total: yearRecords.length,
+        byType,
+        dominant: dominant ? `${dominant[0]} (${dominant[1]})` : "–",
+        distinctTypes: Object.keys(byType).length,
+      };
+    });
+  }, [records]);
 
-  const totalKorbanMeninggal = useMemo(() => DATA_KORBAN_PER_TAHUN.reduce((s, d) => s + d.meninggal, 0), []);
-  const totalKorbanLuka = useMemo(() => DATA_KORBAN_PER_TAHUN.reduce((s, d) => s + d.lukaLuka, 0), []);
-  const totalKorbanMengungsi = useMemo(() => DATA_KORBAN_PER_TAHUN.reduce((s, d) => s + d.mengungsi, 0), []);
-  const totalKorbanHilang = useMemo(() => DATA_KORBAN_PER_TAHUN.reduce((s, d) => s + d.hilang, 0), []);
+  const yearChartData = useMemo(() => {
+    return yearSummaries.map((summary) => {
+      const row: Record<string, string | number> = {
+        tahun: summary.year,
+        Total: summary.total,
+      };
+      for (const type of topTypes) {
+        row[type] = summary.byType[type] ?? 0;
+      }
+      row["Lainnya"] =
+        summary.total -
+        topTypes.reduce((sum, type) => sum + (summary.byType[type] ?? 0), 0);
+      return row;
+    });
+  }, [yearSummaries, topTypes]);
 
-  const totalRusakBerat = useMemo(() => DATA_KERUSAKAN_PER_TAHUN.reduce((s, d) => s + d.rusakBerat, 0), []);
-  const totalRusakSedang = useMemo(() => DATA_KERUSAKAN_PER_TAHUN.reduce((s, d) => s + d.rusakSedang, 0), []);
-  const totalRusakRingan = useMemo(() => DATA_KERUSAKAN_PER_TAHUN.reduce((s, d) => s + d.rusakRingan, 0), []);
-  const totalKerusakan = useMemo(() => DATA_KERUSAKAN_PER_TAHUN.reduce((s, d) => s + d.total, 0), []);
+  const kecamatanStats = useMemo(() => {
+    return KECAMATAN_BANJARNEGARA.map((name) => ({
+      name,
+      total: records.filter((record) => record.kecamatan === name).length,
+    })).sort((a, b) => b.total - a.total);
+  }, [records]);
+
+  const parsedLocationCount = useMemo(
+    () => records.filter((record) => record.kecamatan !== null).length,
+    [records],
+  );
+
+  const pieData = useMemo(() => {
+    const top = typeStats.slice(0, 6);
+    const rest = typeStats.slice(6);
+    const restTotal = rest.reduce((sum, stat) => sum + stat.value, 0);
+    if (restTotal === 0) return top;
+    return [
+      ...top,
+      {
+        name: `Lainnya (${rest.length} jenis)`,
+        value: restTotal,
+        color: "#94a3b8",
+      },
+    ];
+  }, [typeStats]);
+
+  const mappedKecamatan = kecamatanStats.filter((stat) => stat.total > 0).length;
+  const loadedYears = DISASTER_YEARS.length - failedYears.length;
 
   return (
     <div className="h-full w-full bg-slate-50 overflow-y-auto">
-      {/* Header */}
       <div className="bg-slate-900 border-b-4 border-teal-500 p-6 text-white">
         <div className="flex items-center gap-3 mb-2">
           <TrendingUp className="w-8 h-8" />
-          <h1 className="text-2xl font-black uppercase tracking-tight">Statistik Bencana Banjarnegara</h1>
+          <h1 className="text-2xl font-black uppercase tracking-tight">
+            Statistik Bencana Banjarnegara
+          </h1>
         </div>
-        <p className="text-sm text-slate-300">Sumber: OpenData Banjarnegara (2018-2023) &amp; Data Internal Dashboard</p>
+        <p className="text-sm text-slate-300">
+          Dihitung langsung dari arsip titik kejadian BPBD Banjarnegara
+          2021–2025 (normalisasi) dan CEVADIS BPBD Jawa Tengah 2026 (status
+          ACC).
+        </p>
       </div>
 
       <div className="p-6 space-y-6 max-w-[1800px] mx-auto">
-        {/* Summary Cards - Bencana */}
+        {failedYears.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3 text-amber-800">
+            <AlertTriangle className="w-5 h-5 shrink-0" />
+            <p className="text-xs font-bold">
+              Arsip tahun {failedYears.join(", ")} gagal dimuat. Angka di bawah
+              hanya mencakup {loadedYears} tahun yang berhasil dibaca.
+            </p>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600"><Droplets className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Total Banjir</p><p className="text-2xl font-black text-slate-700">{totalBanjir}</p></div>
+              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600">
+                <Database className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[9px] font-black text-slate-400 uppercase">
+                  Total Kejadian
+                </p>
+                <p className="text-2xl font-black text-slate-700">
+                  {loading ? "…" : records.length.toLocaleString("id-ID")}
+                </p>
+              </div>
             </div>
           </div>
           <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600"><Mountain className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Total Longsor</p><p className="text-2xl font-black text-slate-700">{totalLongsor}</p></div>
+              <div className="w-10 h-10 bg-teal-100 rounded-lg flex items-center justify-center text-teal-600">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[9px] font-black text-slate-400 uppercase">
+                  Tahun Arsip
+                </p>
+                <p className="text-2xl font-black text-slate-700">
+                  {loading ? "…" : loadedYears}
+                </p>
+              </div>
             </div>
           </div>
           <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-cyan-100 rounded-lg flex items-center justify-center text-cyan-600"><Wind className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Total Angin</p><p className="text-2xl font-black text-slate-700">{totalAngin}</p></div>
+              <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600">
+                <Mountain className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[9px] font-black text-slate-400 uppercase">
+                  Jenis Bencana
+                </p>
+                <p className="text-2xl font-black text-slate-700">
+                  {loading ? "…" : typeStats.length}
+                </p>
+              </div>
             </div>
           </div>
           <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center text-red-600"><Flame className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Total Kebakaran</p><p className="text-2xl font-black text-slate-700">{totalKebakaran}</p></div>
+              <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-amber-600">
+                <MapIcon className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[9px] font-black text-slate-400 uppercase">
+                  Kecamatan Terpetakan
+                </p>
+                <p className="text-2xl font-black text-slate-700">
+                  {loading ? "…" : mappedKecamatan}
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Summary Cards - Korban */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center text-red-600"><Activity className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Meninggal</p><p className="text-2xl font-black text-red-600">{totalKorbanMeninggal}</p></div>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600"><Heart className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Luka-luka</p><p className="text-2xl font-black text-orange-600">{totalKorbanLuka}</p></div>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-amber-600"><Users className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Mengungsi</p><p className="text-2xl font-black text-amber-600">{totalKorbanMengungsi.toLocaleString()}</p></div>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-600"><AlertTriangle className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Hilang</p><p className="text-2xl font-black text-slate-600">{totalKorbanHilang}</p></div>
-            </div>
-          </div>
-        </div>
-
-        {/* Summary Cards - Kerusakan */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center text-red-600"><Building2 className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Rusak Berat</p><p className="text-2xl font-black text-red-600">{totalRusakBerat}</p></div>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600"><Home className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Rusak Sedang</p><p className="text-2xl font-black text-orange-600">{totalRusakSedang}</p></div>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-amber-600"><Home className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Rusak Ringan</p><p className="text-2xl font-black text-amber-600">{totalRusakRingan}</p></div>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-600"><Building2 className="w-5 h-5" /></div>
-              <div><p className="text-[9px] font-black text-slate-400 uppercase">Total Kerusakan</p><p className="text-2xl font-black text-slate-600">{totalKerusakan}</p></div>
-            </div>
-          </div>
-        </div>
-
-        {/* Row 1: Tren Tahunan + Pie Distribution */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Calendar className="w-4 h-4" /> Tren Bencana per Tahun (2018-2023)</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={DATA_BENCANA_PER_TAHUN}>
+            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2">
+              <Calendar className="w-4 h-4" /> Kejadian per Tahun (jenis
+              terbanyak)
+            </h3>
+            <ResponsiveContainer width="100%" height={320}>
+              <AreaChart data={yearChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="tahun" tick={{ fontSize: 11, fontWeight: 700 }} />
                 <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
                 <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Area type="monotone" dataKey="banjir" stackId="1" stroke={COLORS.banjir} fill={COLORS.banjir} name="Banjir" />
-                <Area type="monotone" dataKey="longsor" stackId="1" stroke={COLORS.longsor} fill={COLORS.longsor} name="Longsor" />
-                <Area type="monotone" dataKey="anginKencang" stackId="1" stroke={COLORS.anginKencang} fill={COLORS.anginKencang} name="Angin" />
-                <Area type="monotone" dataKey="kebakaran" stackId="1" stroke={COLORS.kebakaran} fill={COLORS.kebakaran} name="Kebakaran" />
+                <Legend wrapperStyle={{ fontSize: 10, fontWeight: 700 }} />
+                {topTypes.map((type) => (
+                  <Area
+                    key={type}
+                    type="monotone"
+                    dataKey={type}
+                    stackId="1"
+                    stroke={colorForType(type)}
+                    fill={colorForType(type)}
+                    name={type}
+                  />
+                ))}
+                <Area
+                  type="monotone"
+                  dataKey="Lainnya"
+                  stackId="1"
+                  stroke="#94a3b8"
+                  fill="#94a3b8"
+                  name="Lainnya"
+                />
               </AreaChart>
             </ResponsiveContainer>
+            <p className="text-[9px] text-slate-400 font-bold mt-2">
+              Setiap titik kejadian dihitung satu kali berdasarkan tahun arsip.
+            </p>
           </div>
 
           <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><PieChart className="w-4 h-4" /> Distribusi Jenis Bencana</h3>
-            <ResponsiveContainer width="100%" height={300}>
+            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2">
+              <Mountain className="w-4 h-4" /> Distribusi Jenis
+            </h3>
+            <ResponsiveContainer width="100%" height={320}>
               <PieChart>
-                <Pie data={pieData} cx="50%" cy="50%" outerRadius={100} innerRadius={40} dataKey="value" nameKey="name" label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}>
-                  {pieData.map((entry, index) => (<Cell key={index} fill={entry.color} />))}
+                <Pie
+                  data={pieData}
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={95}
+                  innerRadius={40}
+                  dataKey="value"
+                  nameKey="name"
+                  label={({ name, percent }) =>
+                    (percent ?? 0) >= 0.04
+                      ? `${name} ${(((percent ?? 0) * 100)).toFixed(0)}%`
+                      : ""
+                  }
+                >
+                  {pieData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
                 </Pie>
                 <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
               </PieChart>
             </ResponsiveContainer>
+            <p className="text-[9px] text-slate-400 font-bold">
+              Enam jenis terbanyak ditampilkan terpisah, sisanya digabung.
+            </p>
           </div>
         </div>
 
-        {/* Row 2: Korban per Tahun + Kerusakan per Tahun */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Heart className="w-4 h-4" /> Korban Bencana per Tahun</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={DATA_KORBAN_PER_TAHUN}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="tahun" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Bar dataKey="meninggal" fill="#ef4444" name="Meninggal" />
-                <Bar dataKey="lukaLuka" fill="#f97316" name="Luka-luka" />
-                <Bar dataKey="mengungsi" fill="#f59e0b" name="Mengungsi" />
-                <Bar dataKey="hilang" fill="#6b7280" name="Hilang" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Building2 className="w-4 h-4" /> Kerusakan Rumah per Tahun</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={DATA_KERUSAKAN_PER_TAHUN}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="tahun" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Bar dataKey="rusakBerat" fill="#ef4444" name="Rusak Berat" />
-                <Bar dataKey="rusakSedang" fill="#f97316" name="Rusak Sedang" />
-                <Bar dataKey="rusakRingan" fill="#f59e0b" name="Rusak Ringan" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Row 3: Korban per Jenis + Kerusakan per Jenis */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Activity className="w-4 h-4" /> Korban per Jenis Bencana</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={DATA_KORBAN_PER_JENIS}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="jenis" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Bar dataKey="meninggal" fill="#ef4444" name="Meninggal" />
-                <Bar dataKey="lukaLuka" fill="#f97316" name="Luka-luka" />
-                <Bar dataKey="mengungsi" fill="#f59e0b" name="Mengungsi" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Home className="w-4 h-4" /> Kerusakan per Jenis Bencana</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={DATA_KERUSAKAN_PER_JENIS}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="jenis" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Bar dataKey="rusakBerat" fill="#ef4444" name="Rusak Berat" />
-                <Bar dataKey="rusakSedang" fill="#f97316" name="Rusak Sedang" />
-                <Bar dataKey="rusakRingan" fill="#f59e0b" name="Rusak Ringan" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Row 4: Bar per Kecamatan + Top 10 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Home className="w-4 h-4" /> Bencana per Kecamatan (2018-2023)</h3>
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={DATA_BENCANA_PER_KECAMATAN}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="kecamatan" tick={{ fontSize: 9, fontWeight: 700 }} angle={-45} textAnchor="end" height={80} />
-                <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Bar dataKey="banjir" fill={COLORS.banjir} name="Banjir" />
-                <Bar dataKey="longsor" fill={COLORS.longsor} name="Longsor" />
-                <Bar dataKey="lainnya" fill={COLORS.lainnya} name="Lainnya" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Map className="w-4 h-4" /> 10 Kecamatan Paling Rawan</h3>
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={topKecamatan} layout="vertical">
+            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2">
+              <MapIcon className="w-4 h-4" /> Kejadian per Kecamatan
+            </h3>
+            <ResponsiveContainer width="100%" height={560}>
+              <BarChart data={kecamatanStats} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis type="number" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis type="category" dataKey="kecamatan" tick={{ fontSize: 10, fontWeight: 700 }} width={120} />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  tick={{ fontSize: 10, fontWeight: 700 }}
+                  width={130}
+                />
                 <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Bar dataKey="total" fill="#ef4444" name="Total Bencana" radius={[0, 6, 6, 0]} />
+                <Bar dataKey="total" fill="#0f766e" name="Kejadian" radius={[0, 6, 6, 0]}>
+                  <LabelList
+                    dataKey="total"
+                    position="right"
+                    style={{ fontSize: 10, fontWeight: 700, fill: "#475569" }}
+                  />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Row 5: Correlation + Trend Lines */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4" /> Korelasi Curah Hujan vs Bencana</h3>
-            <p className="text-[9px] text-slate-500 mb-2">Data dari BPS Banjarnegara (mm/tahun)</p>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={CORRELATION_DATA}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="tahun" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis yAxisId="left" tick={{ fontSize: 11, fontWeight: 700 }} stroke="#3b82f6" />
-                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fontWeight: 700 }} stroke="#ef4444" />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Line yAxisId="left" type="monotone" dataKey="curahHujan" stroke="#3b82f6" strokeWidth={3} dot={{ r: 5 }} name="Curah Hujan (mm)" />
-                <Line yAxisId="right" type="monotone" dataKey="bencana" stroke="#ef4444" strokeWidth={3} dot={{ r: 5 }} name="Jumlah Bencana" />
-              </LineChart>
-            </ResponsiveContainer>
+            <p className="text-[9px] text-slate-400 font-bold mt-2">
+              Dari {records.length.toLocaleString("id-ID")} kejadian,{" "}
+              {parsedLocationCount.toLocaleString("id-ID")} memiliki nama
+              kecamatan yang terbaca di kolom lokasi.
+            </p>
           </div>
 
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Tren Longsor & Banjir (Line)</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={DATA_BENCANA_PER_TAHUN}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="tahun" tick={{ fontSize: 11, fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 11, fontWeight: 700 }} />
-                <Tooltip contentStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
-                <Line type="monotone" dataKey="banjir" stroke={COLORS.banjir} strokeWidth={3} dot={{ r: 5 }} name="Banjir" />
-                <Line type="monotone" dataKey="longsor" stroke={COLORS.longsor} strokeWidth={3} dot={{ r: 5 }} name="Longsor" />
-                <Line type="monotone" dataKey="anginKencang" stroke={COLORS.anginKencang} strokeWidth={2} dot={{ r: 4 }} name="Angin Kencang" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Row 6: Tabel Ringkasan */}
-        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2"><Calendar className="w-4 h-4" /> Tabel Ringkasan Data per Tahun</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-100">
-                  <th className="p-3 text-left font-black text-slate-600">Tahun</th>
-                  <th className="p-3 text-center font-black text-slate-600">Banjir</th>
-                  <th className="p-3 text-center font-black text-slate-600">Longsor</th>
-                  <th className="p-3 text-center font-black text-slate-600">Angin Kencang</th>
-                  <th className="p-3 text-center font-black text-slate-600">Kebakaran</th>
-                  <th className="p-3 text-center font-black text-slate-600">Lainnya</th>
-                  <th className="p-3 text-center font-black text-slate-600">Total</th>
-                  <th className="p-3 text-center font-black text-slate-600">Tren</th>
-                </tr>
-              </thead>
-              <tbody>
-                {DATA_BENCANA_PER_TAHUN.map((d, i) => {
-                  const total = d.banjir + d.longsor + d.anginKencang + d.kebakaran + d.lainnya;
-                  const prevTotal = i > 0 ? DATA_BENCANA_PER_TAHUN[i - 1].banjir + DATA_BENCANA_PER_TAHUN[i - 1].longsor + DATA_BENCANA_PER_TAHUN[i - 1].anginKencang + DATA_BENCANA_PER_TAHUN[i - 1].kebakaran + DATA_BENCANA_PER_TAHUN[i - 1].lainnya : total;
-                  const trend = total - prevTotal;
-                  return (
-                    <tr key={d.tahun} className={`border-b ${i % 2 === 0 ? "bg-slate-50" : ""}`}>
-                      <td className="p-3 font-bold">{d.tahun}</td>
-                      <td className="p-3 text-center text-blue-600 font-black">{d.banjir}</td>
-                      <td className="p-3 text-center text-purple-600 font-black">{d.longsor}</td>
-                      <td className="p-3 text-center text-cyan-600 font-black">{d.anginKencang}</td>
-                      <td className="p-3 text-center text-red-600 font-black">{d.kebakaran}</td>
-                      <td className="p-3 text-center text-slate-600 font-black">{d.lainnya}</td>
-                      <td className="p-3 text-center font-black text-slate-700">{total}</td>
-                      <td className="p-3 text-center">
-                        {i === 0 ? "-" : trend > 0 ? <span className="text-red-600 flex items-center justify-center gap-1"><ArrowUp className="w-3 h-3" />+{trend}</span> : <span className="text-green-600 flex items-center justify-center gap-1"><ArrowDown className="w-3 h-3" />{trend}</span>}
-                      </td>
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+              <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2">
+                <Calendar className="w-4 h-4" /> Ringkasan per Tahun
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="p-3 text-left font-black text-slate-600">Tahun</th>
+                      <th className="p-3 text-center font-black text-slate-600">Total</th>
+                      <th className="p-3 text-left font-black text-slate-600">Jenis Dominan</th>
+                      <th className="p-3 text-center font-black text-slate-600">Jenis Tercatat</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {yearSummaries.map((summary, index) => (
+                      <tr
+                        key={summary.year}
+                        className={`border-b ${index % 2 === 0 ? "bg-slate-50" : ""}`}
+                      >
+                        <td className="p-3 font-bold">{summary.year}</td>
+                        <td className="p-3 text-center font-black text-slate-700">
+                          {summary.total}
+                        </td>
+                        <td className="p-3 text-slate-600 font-bold">
+                          {summary.dominant}
+                        </td>
+                        <td className="p-3 text-center text-slate-600 font-black">
+                          {summary.distinctTypes}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+              <h3 className="text-sm font-black text-slate-700 uppercase mb-4 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4" /> Jenis Bencana
+              </h3>
+              <div className="max-h-[330px] overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-white">
+                    <tr className="bg-slate-100">
+                      <th className="p-2 text-left font-black text-slate-600">Jenis</th>
+                      <th className="p-2 text-center font-black text-slate-600">Jumlah</th>
+                      <th className="p-2 text-right font-black text-slate-600">Porsi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {typeStats.map((stat) => (
+                      <tr key={stat.name} className="border-b border-slate-100">
+                        <td className="p-2 font-bold text-slate-700">
+                          <span
+                            className="inline-block w-2.5 h-2.5 rounded-full mr-2"
+                            style={{ backgroundColor: stat.color }}
+                          />
+                          {stat.name}
+                        </td>
+                        <td className="p-2 text-center font-black text-slate-700">
+                          {stat.value}
+                        </td>
+                        <td className="p-2 text-right text-slate-500 font-bold">
+                          {records.length > 0
+                            ? ((stat.value / records.length) * 100).toFixed(1)
+                            : "0.0"}
+                          %
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Footer */}
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+          <h3 className="text-sm font-black text-amber-900 uppercase mb-3 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4" /> Catatan Data
+          </h3>
+          <ul className="space-y-2 text-[11px] text-amber-900 font-medium list-disc pl-5">
+            <li>
+              Angka dihitung dari berkas GeoJSON arsip di{" "}
+              <code className="font-mono">public/data</code>, bukan dataset
+              statis yang ditulis tangan.
+            </li>
+            <li>
+              Kolom lokasi berupa teks bebas. Nama kecamatan hanya dipetakan
+              bila tertulis eksplisit (termasuk variasi ejaan seperti
+              &ldquo;Pwj Klampok&rdquo;):{" "}
+              {parsedLocationCount.toLocaleString("id-ID")} dari{" "}
+              {records.length.toLocaleString("id-ID")} kejadian berhasil
+              dipetakan, sisanya tidak masuk grafik kecamatan.
+            </li>
+            <li>
+              Arsip ternormalisasi tidak memuat jumlah korban maupun kerusakan
+              rumah, sehingga metrik tersebut tidak ditampilkan. Untuk angka
+              korban, rujuk sumber BPBD/CEVADIS resmi.
+            </li>
+            <li>
+              Tanggal kejadian sebagian besar hanya berisi tahun, sehingga
+              rincian bulanan tidak bisa dihitung.
+            </li>
+            <li>
+              Kelengkapan arsip berbeda antar tahun (
+              {yearSummaries.map((summary) => `${summary.year}: ${summary.total}`).join(", ")}).
+              Jangan membaca penurunan tahunan sebagai tren bencana tanpa
+              mempertimbangkan perbedaan kelengkapan ini.
+            </li>
+            <li>
+              2026 bersumber dari CEVADIS BPBD Jawa Tengah dan hanya memuat
+              kejadian berstatus ACC.
+            </li>
+          </ul>
+        </div>
+
         <div className="text-center py-4">
-          <p className="text-[9px] text-slate-400 font-bold">Sumber Data: OpenData Banjarnegara (opendata.banjarnegarakab.go.id) | Data Internal Dashboard (2021-2025)</p>
+          <p className="text-[9px] text-slate-400 font-bold">
+            Sumber: arsip BPBD Banjarnegara 2021–2025 (ternormalisasi) &
+            CEVADIS BPBD Jawa Tengah 2026 | Dihitung ulang setiap halaman
+            dimuat
+          </p>
         </div>
       </div>
     </div>

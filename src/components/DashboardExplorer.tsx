@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fetchJsonSafe } from "@/lib/fetchJsonSafe";
+import { DISASTER_YEARS } from "@/lib/constants";
 import { MapContainer, TileLayer, GeoJSON, LayersControl, LayerGroup, useMap, ScaleControl, Marker, Popup, Polyline, Polygon, ImageOverlay } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import "leaflet/dist/leaflet.css";
@@ -11,17 +13,6 @@ import IrbiDashboard from "./IrbiDashboard";
 import DemElevationLayer, { DEM_COLOR_STOPS } from "./DemElevationLayer";
 import { BASEMAP_CATALOG, getBasemapCandidates } from "@/lib/basemap";
 
-async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return fallback;
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("application/json")) return fallback;
-    return (await res.json()) as T;
-  } catch {
-    return fallback;
-  }
-}
 
 const LAYERS_CONFIG = [
   // === KERAWANAN BENCANA (KRB RTRW SIMTARU) ===
@@ -104,7 +95,6 @@ const DISASTER_MAP: Record<string, { color: string, icon: string }> = {
   "Tidak Terklasifikasi": { color: "#94a3b8", icon: "fa-circle-question" }
 };
 
-const DISASTER_YEARS = ["2026", "2025", "2024", "2023", "2022", "2021"];
 const DISASTER_TYPES_2026 = [
   { id: "longsor", label: "Tanah Longsor", color: "#a855f7", icon: "fa-solid fa-hill-rockslide" },
   { id: "karhutla", label: "Karhutla", color: "#dc2626", icon: "fa-solid fa-fire-flame-curved" },

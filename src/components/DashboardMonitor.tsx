@@ -1,27 +1,12 @@
 "use client";
 import { useEffect, useState, useCallback, useMemo } from "react";
+import { fetchJsonSafe as fetchJsonSafeShared } from "@/lib/fetchJsonSafe";
 import { MapContainer, TileLayer, Marker, Popup, ZoomControl, useMap, ScaleControl, GeoJSON, LayersControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
-  try {
-    const hasQuery = url.includes("?");
-    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
-    const res = await fetch(urlWithBuster, {
-      cache: "no-store",
-      headers: {
-        pragma: "no-cache",
-        "cache-control": "no-cache",
-      },
-    });
-    if (!res.ok) return fallback;
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("json")) return fallback;
-    return (await res.json()) as T;
-  } catch {
-    return fallback;
-  }
+  return fetchJsonSafeShared(url, fallback, { cacheBust: true, noStore: true });
 }
 
 function toNumber(value: any): number | null {

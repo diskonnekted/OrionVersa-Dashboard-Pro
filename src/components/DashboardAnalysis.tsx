@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, useRef } from "react";
+import { fetchJsonSafe as fetchJsonSafeShared } from "@/lib/fetchJsonSafe";
+import { DISASTER_YEARS } from "@/lib/constants";
 import { MapContainer, TileLayer, GeoJSON, ZoomControl, useMap, ScaleControl, Marker, Popup, Polyline, Circle } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -11,23 +13,7 @@ import {
 } from "lucide-react";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
-  try {
-    const hasQuery = url.includes("?");
-    const urlWithBuster = `${url}${hasQuery ? "&" : "?"}_ts=${Date.now()}`;
-    const res = await fetch(urlWithBuster, {
-      cache: "no-store",
-      headers: {
-        pragma: "no-cache",
-        "cache-control": "no-cache",
-      },
-    });
-    if (!res.ok) return fallback;
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("json")) return fallback;
-    return (await res.json()) as T;
-  } catch {
-    return fallback;
-  }
+  return fetchJsonSafeShared(url, fallback, { cacheBust: true, noStore: true });
 }
 
 const TOOLS = [
@@ -43,8 +29,6 @@ const TOOLS = [
   { id: "weather_risk", title: "Prediksi Cuaca", icon: "fa-cloud-showers-heavy", desc: "Analisis curah hujan 7 hari.", type: "Open-Meteo" },
   { id: "earthquake", title: "Gempa Terkini", icon: "fa-house-crack", desc: "Pantauan gempa terbaru (BMKG).", type: "BMKG API" }
 ];
-
-const DISASTER_YEARS = ["2026", "2025", "2024", "2023", "2022", "2021"];
 
 const DISASTER_MAP: Record<string, { color: string, icon: string }> = {
   "Longsor": { color: "#a855f7", icon: "fa-hill-rockslide" },
@@ -627,7 +611,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
 
   const runAnalysis = async (toolId: string) => {
     setLoading(true); setProgress(0); setAnalysisStage("Menyiapkan data analisis..."); stopRef.current = false;
-    let allDisasters: any[] = [];
+    const allDisasters: any[] = [];
     DISASTER_YEARS.forEach(y => {
       const geojson = data[`bencana-banjarnegara-${y}.normalized.geojson`];
       if (geojson?.features) allDisasters.push(...geojson.features);
@@ -692,7 +676,7 @@ export default function DashboardAnalysis({ mapTheme = "light" }: { mapTheme?: "
       const vGeo = data["peta_desa.geojson"];
       if (!vGeo) { alert("Data Peta Desa belum siap."); setLoading(false); return; }
       const coll = turf.featureCollection(allDisasters);
-      let res: any[] = [];
+      const res: any[] = [];
       for(let i=0; i<vGeo.features.length; i++) {
         if(stopRef.current) break;
         const count = turf.pointsWithinPolygon(coll as any, vGeo.features[i]).features.length;

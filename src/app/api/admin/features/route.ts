@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { localDevEnabled, localFeaturesDelete, localFeaturesList, localFeaturesUpsert } from "@/lib/localDevStore";
+import { getAdminSession } from "@/lib/session";
 
 const NO_STORE_HEADERS = {
   "cache-control": "no-store, max-age=0",
   pragma: "no-cache",
 } as const;
 
-export async function GET() {
+export async function GET(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
   try {
     const features = await prisma.mapFeature.findMany({
       orderBy: { created_at: 'desc' }
@@ -20,6 +25,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
   let body: any = null;
   let data: any = null;
   let idVal: any = null;
@@ -73,6 +82,10 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

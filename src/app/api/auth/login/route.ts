@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 // Use relative path to avoid alias resolution issues in some environments
 import { prisma } from "../../../../lib/prisma";
+import { hashPassword, isHashedPassword, verifyPassword } from "../../../../lib/password";
+import { buildSessionCookie, createSessionToken, type SessionUser } from "../../../../lib/session";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -11,76 +14,102 @@ const NO_STORE_HEADERS = {
   pragma: "no-cache",
 } as const;
 
+function isSecureRequest(request: Request): boolean {
+  const forwarded = request.headers.get("x-forwarded-proto");
+  if (forwarded) return forwarded.split(",")[0].trim() === "https";
+  return new URL(request.url).protocol === "https:";
+}
+
+async function respondWithSession(request: Request, user: SessionUser) {
+  const token = await createSessionToken(user);
+  const response = NextResponse.json({ success: true, user }, { headers: NO_STORE_HEADERS });
+  response.headers.append("set-cookie", buildSessionCookie(token, isSecureRequest(request)));
+  return response;
+}
+
 export async function POST(request: Request) {
   try {
-    const { username, password } = await request.json();
+    const body = await request.json().catch(() => null);
+    const username = typeof body?.username === "string" ? body.username.trim() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
 
-    const fallbackUser = process.env.FALLBACK_ADMIN_USERNAME;
-    const fallbackPass = process.env.FALLBACK_ADMIN_PASSWORD;
-    if (fallbackUser && fallbackPass && username === fallbackUser && password === fallbackPass) {
+    if (!username || !password) {
       return NextResponse.json(
-        {
-          success: true,
-          user: {
-            id: 0,
-            username: fallbackUser,
-            name: "Admin",
-            role: "ADMIN",
-            authMode: "env",
-          },
-        },
-        { headers: NO_STORE_HEADERS }
+        { error: "Username dan password wajib diisi" },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    let user: any = null;
-    try {
-      user = await prisma.user.findUnique({
-        where: { username }
+    const fallbackUser = process.env.FALLBACK_ADMIN_USERNAME;
+    const fallbackPass = process.env.FALLBACK_ADMIN_PASSWORD;
+
+    const matchesFallback = Boolean(
+      fallbackUser && fallbackPass && username === fallbackUser && verifyPassword(password, fallbackPass)
+    );
+
+    if (matchesFallback) {
+      return respondWithSession(request, {
+        id: 0,
+        username: fallbackUser as string,
+        name: "Admin",
+        role: "ADMIN",
+        authMode: "env",
       });
-    } catch (e: any) {
-      const msg = e && typeof e.message === "string" ? String(e.message) : "";
-      const isDbReachability =
-        msg.includes("Can't reach database server") ||
-        msg.includes("ECONNREFUSED") ||
-        msg.includes("ETIMEDOUT");
-      if (isDbReachability && fallbackUser && fallbackPass) {
-        if (username === fallbackUser && password === fallbackPass) {
-          return NextResponse.json(
-            {
-              success: true,
-              user: {
-                id: 0,
-                username: fallbackUser,
-                name: "Admin",
-                role: "ADMIN",
-                authMode: "env",
-              },
-            },
-            { headers: NO_STORE_HEADERS }
-          );
-        }
-        return NextResponse.json({ error: "Database tidak bisa diakses" }, { status: 503, headers: NO_STORE_HEADERS });
-      }
-      throw e;
     }
 
-    if (!user || user.password !== password) {
-      return NextResponse.json({ error: "Username atau Password salah" }, { status: 401, headers: NO_STORE_HEADERS });
+    let user = null;
+    try {
+      user = await prisma.user.findUnique({ where: { username } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const isDbUnavailable =
+        error instanceof Prisma.PrismaClientInitializationError ||
+        (error instanceof Prisma.PrismaClientKnownRequestError &&
+          ["P1001", "P1002", "P1017"].includes(error.code)) ||
+        message.includes("Can't reach database server") ||
+        message.includes("Environment variable not found") ||
+        message.includes("ECONNREFUSED") ||
+        message.includes("ETIMEDOUT");
+      if (isDbUnavailable) {
+        return NextResponse.json(
+          { error: "Database tidak bisa diakses" },
+          { status: 503, headers: NO_STORE_HEADERS }
+        );
+      }
+      throw error;
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        role: user.role,
-        authMode: "db",
+    if (!user || !verifyPassword(password, user.password)) {
+      return NextResponse.json(
+        { error: "Username atau Password salah" },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    // Upgrade legacy plaintext passwords to scrypt on successful login.
+    if (!isHashedPassword(user.password)) {
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { password: hashPassword(password) },
+        });
+      } catch (error) {
+        console.error("Gagal upgrade hash password:", error);
       }
-    }, { headers: NO_STORE_HEADERS });
-  } catch (e: any) {
-    console.error("Auth API Error:", e.message);
-    return NextResponse.json({ error: e.message }, { status: 500, headers: NO_STORE_HEADERS });
+    }
+
+    return respondWithSession(request, {
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      role: user.role,
+      authMode: "db",
+    });
+  } catch (error) {
+    console.error("Auth API Error:", error);
+    return NextResponse.json(
+      { error: "Terjadi kesalahan pada server" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }

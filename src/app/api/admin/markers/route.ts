@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/session";
 
 export async function GET() {
   try {
@@ -14,6 +15,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const body = await request.json();
     const { id, name, station, lat, lng, description, noreg, category, status, loksta } = body;
@@ -47,6 +52,10 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

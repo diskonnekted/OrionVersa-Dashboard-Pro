@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/session";
 
 export async function GET() {
   try {
@@ -12,8 +13,8 @@ export async function GET() {
     }));
     return NextResponse.json(parsedReports);
   } catch (error) {
-    // Reports are optional for the map; an unavailable database should not break the dashboard.
-    return NextResponse.json([]);
+    console.error("Gagal mengambil laporan:", error);
+    return NextResponse.json({ error: "Gagal mengambil data laporan" }, { status: 503 });
   }
 }
 
@@ -36,6 +37,10 @@ export async function POST(request: Request) {
       });
       return NextResponse.json(report);
     } else if (id) {
+      const admin = await getAdminSession(request);
+      if (!admin) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
       const report = await prisma.publicReport.update({
         where: { id: parseInt(id) },
         data: {
@@ -64,6 +69,10 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const admin = await getAdminSession(request);
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "ID missing" }, { status: 400 });

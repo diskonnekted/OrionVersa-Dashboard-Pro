@@ -1,25 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
+import { fetchJsonSafe as fetchJsonSafeShared } from "@/lib/fetchJsonSafe";
 import dynamic from "next/dynamic";
 import { BellRing, Wifi, Database, Globe, Moon, Sun } from "lucide-react";
 import Link from "next/link";
 
 async function fetchJsonSafe<T>(url: string, fallback: T): Promise<T> {
-  try {
-    const res = await fetch(url, {
-      cache: "no-store",
-      headers: {
-        pragma: "no-cache",
-        "cache-control": "no-cache",
-      },
-    });
-    if (!res.ok) return fallback;
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("json")) return fallback;
-    return (await res.json()) as T;
-  } catch {
-    return fallback;
-  }
+  return fetchJsonSafeShared(url, fallback, { noStore: true });
 }
 
 // Lazy load komponen dashboard agar initial load cepat

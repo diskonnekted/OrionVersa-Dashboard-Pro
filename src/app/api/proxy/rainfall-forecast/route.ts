@@ -6,6 +6,10 @@ const CACHE_HEADERS = {
   "cache-control": "public, s-maxage=900, stale-while-revalidate=1800",
 } as const;
 
+const ERROR_HEADERS = {
+  "cache-control": "no-store",
+} as const;
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const latitudes = (searchParams.get("latitude") || "").split(",").map(Number);
@@ -29,7 +33,8 @@ export async function GET(request: Request) {
       next: { revalidate: 900 },
     });
     if (!response.ok) {
-      return NextResponse.json({ available: false, values: [] }, { headers: CACHE_HEADERS });
+      console.warn(`[rainfall-forecast] Upstream HTTP ${response.status}`);
+      return NextResponse.json({ available: false, values: [] }, { status: 502, headers: ERROR_HEADERS });
     }
     const payload: any = await response.json();
     const records = Array.isArray(payload) ? payload : [payload];
@@ -40,7 +45,8 @@ export async function GET(request: Request) {
       probability: Array.isArray(record?.daily?.precipitation_probability_max) ? record.daily.precipitation_probability_max : [],
     }));
     return NextResponse.json({ available: values.length > 0, values }, { headers: CACHE_HEADERS });
-  } catch {
-    return NextResponse.json({ available: false, values: [] }, { headers: CACHE_HEADERS });
+  } catch (error) {
+    console.warn("[rainfall-forecast] Upstream gagal:", error);
+    return NextResponse.json({ available: false, values: [] }, { status: 502, headers: ERROR_HEADERS });
   }
 }
