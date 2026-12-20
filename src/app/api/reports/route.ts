@@ -12,7 +12,8 @@ export async function GET() {
     }));
     return NextResponse.json(parsedReports);
   } catch (error) {
-    return NextResponse.json([], { status: 500 });
+    // Reports are optional for the map; an unavailable database should not break the dashboard.
+    return NextResponse.json([]);
   }
 }
 

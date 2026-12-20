@@ -28,37 +28,90 @@ export default function DisasterManagement() {
     try {
       const res = await fetch("/sungai/api/reports");
       const reportsData = await res.json();
-      const formattedReports = reportsData.map((r: any) => ({
-        id: r.id, date: r.timestamp, year: new Date(r.timestamp).getFullYear().toString(),
-        type: r.type, location: `${r.village}, ${r.district}`, source: "Laporan Live",
-        status: r.status, description: r.desc, impact: "Sedang Diverifikasi", handling: "Proses Koordinasi", raw: r
-      }));
+      const liveReports = Array.isArray(reportsData) ? reportsData : (reportsData?.reports || reportsData?.data || []);
+      const formattedReports = liveReports.map((r: any, index: number) => {
+        const timestamp = r.timestamp || r.date || r.event_date || new Date().toISOString();
+        return {
+          id: `live-${r.id || "record"}-${index}`, date: timestamp, year: String(new Date(timestamp).getFullYear()),
+          type: r.type || r.event_type || "Lainnya",
+          location: [r.village, r.district].filter(Boolean).join(", ") || r.location || "Banjarnegara",
+          source: "Laporan Live", status: r.status || "Dilaporkan",
+          description: r.desc || r.description || r.keterangan || "Kronologi belum dicatat pada laporan live.",
+          impact: r.impact || "Dampak belum dicatat pada laporan live.", handling: r.handling || "Upaya penanganan belum dicatat pada laporan live.", raw: r
+        };
+      });
 
-      const years = ["2024", "2023", "2022", "2021"];
-      const legacyPromises = years.map(async (y) => {
+      const years = ["2026", "2025", "2024", "2023", "2022", "2021"];
+      const archiveYears = ["2025", "2024", "2023", "2022", "2021"];
+      const archivePromises = archiveYears.map(async (y) => {
         try {
-          const res = await fetch(`/sungai/data/bencana-banjarnegara-${y}.geojson`);
+          const res = await fetch(`/sungai/api/disaster-archive/${y}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const json = await res.json();
-          return json.features.map((f: any, idx: number) => {
-            const p = f.properties;
+          return (json.features || []).map((feature: any, idx: number) => {
+            const p = feature.properties || {};
+            const firstValue = (...values: any[]) => values.find(value => value !== null && value !== undefined && String(value).trim() !== "");
+            const rawType = String(firstValue(p["JENIS_KEJADIAN"], p["JENIS KEJADIAN"], p.event_type, "Lainnya"));
+            const type = /longsor|landslide/i.test(rawType) ? "Longsor" : /banjir|flood/i.test(rawType) ? "Banjir" : /kebakaran|karhutla|fire/i.test(rawType) ? "Kebakaran" : /angin|wind/i.test(rawType) ? "Angin Kencang" : rawType;
+            const date = String(firstValue(p["WAKTU_KEJADIAN"], p["WAKTU KEJADIAN"], p.event_date, y));
+            const location = String(firstValue(p["LOKASI_KEJADIAN_Desa__Kecamatan"], p["LOKASI KEJADIAN Desa Kecamatan"], p.location, "Banjarnegara"));
+            const media = String(firstValue(p.gx_media_links, p.photo, ""));
+            const photoUrl = media.split(/\s+/).find(value => /^https:\/\/mymaps\.usercontent\.google\.com\//.test(value));
+            const proxiedPhoto = photoUrl ? `/sungai/api/proxy/image?url=${encodeURIComponent(photoUrl)}` : undefined;
             return {
-              id: `legacy-${y}-${idx}`, date: p.WAKTU_KEJADIAN || p.TANGGAL || `${y}-01-01`,
-              year: y, type: p.JENIS_KEJADIAN || p.KEJADIAN || "Lainnya",
-              location: p["LOKASI KEJADIAN (Desa, Kecamatan)"] || p.LOKASI || p.Nama || "Banjarnegara",
-              dusun: p["LOKASI KEJADIAN (Dusun, RT/RW)"] || "-",
-              source: `Arsip ${y}`, status: "Arsip", 
-              description: p["KRONOLOGI/ KONDISI UMUM"] || p.description || p.KETERANGAN || "-",
-              impact: p["DAMPAK Bangunan/ Fisik"] || "N/A",
-              handling: p.PENANGANAN || "Telah Diarsip",
-              raw: p
+              id: `history-${y}-archive-${idx}-${String(p.No || feature.id || "record").replace(/[^a-zA-Z0-9_-]/g, "-")}`, date, year: y, type, location,
+              dusun: firstValue(p["LOKASI_KEJADIAN_Dusun__RTRW"], p["LOKASI KEJADIAN Dusun RTRW"]) || "-",
+              source: `Arsip ${y}`, status: "Arsip",
+              description: firstValue(p["KRONOLOGI_KONDISI_UMUM"], p["KONDISI UMUM"], p.description) || "Kronologi tidak dicatat dalam arsip sumber.",
+              impact: firstValue(p["DAMPAK_Bangunan_Fisik"], p["DAMPAK Bangunan/ Fisik"], p.Fisik) || "Dampak tidak dicatat dalam arsip sumber.",
+              handling: firstValue(p.PENANGANAN, p.penanganan) || "Upaya penanganan tidak dicatat dalam arsip sumber.",
+              raw: { ...p, photo: proxiedPhoto, photo_source: photoUrl, geometry: feature.geometry }
+            };
+          });
+        } catch (e) { console.error(`Gagal memuat arsip detail ${y}`, e); return []; }
+      });
+
+      const normalizedPromises = years.map(async (y) => {
+        try {
+          const res = await fetch(`/sungai/data/bencana-banjarnegara-${y}.normalized.geojson`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          return (json.features || []).map((f: any, idx: number) => {
+            const p = f.properties || {};
+            const rawType = String(p.event_type || p.event_type_raw || p.jenis_bencana || p.type || "Lainnya");
+            const type = /longsor|landslide/i.test(rawType) ? "Longsor" : /banjir|flood/i.test(rawType) ? "Banjir" : /kebakaran|karhutla|fire/i.test(rawType) ? "Kebakaran" : /angin|wind/i.test(rawType) ? "Angin Kencang" : rawType;
+            const date = String(p.event_datetime || p.event_date || p.tanggal || p.date || y);
+            const location = String(p.location || p.lokasi || p.village || p.desa || p.district || p.kecamatan || "Banjarnegara");
+            const firstValue = (...values: any[]) => values.find(value => value !== null && value !== undefined && String(value).trim() !== "");
+            const description = firstValue(p.description, p.chronology, p.kronologi, p.keterangan, p["KRONOLOGI/ KONDISI UMUM"]);
+            const impact = firstValue(p.impact, p.dampak, p["DAMPAK Bangunan/ Fisik"], p["DAMPAK"], p.korban, p.casualties);
+            const handling = firstValue(p.handling, p.penanganan, p.upaya_penanganan, p["PENANGANAN"], p.response);
+            const photo = firstValue(p.photo, p.foto, p.image, p.image_url, p.photo_url, p.dokumentasi);
+            const photoSource = typeof photo === "string" && /^https:\/\/mymaps\.usercontent\.google\.com\//.test(photo) ? photo : undefined;
+            const proxiedPhoto = photoSource ? `/sungai/api/proxy/image?url=${encodeURIComponent(photoSource)}` : photo;
+            return {
+              id: `history-${y}-normalized-${idx}-${String(p.event_id || "record").replace(/[^a-zA-Z0-9_-]/g, "-")}`, date,
+              year: String(p.year || y), type, location,
+              dusun: firstValue(p.dusun, p.hamlet, p.rt_rw, p["LOKASI KEJADIAN (Dusun, RT/RW)"]) || "-",
+              source: p.source || p.sumber || `Arsip ${y}`, status: p.source_status || p.status || "Arsip",
+              description: description || "Kronologi tidak dicatat dalam arsip sumber.",
+              impact: impact || "Dampak tidak dicatat dalam arsip sumber.",
+              handling: handling || "Upaya penanganan tidak dicatat dalam arsip sumber.",
+              raw: { ...p, photo: proxiedPhoto, photo_source: photoSource, geometry: f.geometry }
             };
           });
         } catch (e) { return []; }
       });
 
-      const legacyResults = await Promise.all(legacyPromises);
+      const [archiveResults, normalizedResults] = await Promise.all([
+        Promise.all(archivePromises),
+        Promise.all(normalizedPromises),
+      ]);
+      const detailedArchive = archiveResults.flat();
+      const detailedIds = new Set(detailedArchive.map(item => `${item.year}-${item.location}-${item.type}`));
+      const normalizedFallback = normalizedResults.flat().filter(item => !detailedIds.has(`${item.year}-${item.location}-${item.type}`));
       setReports(formattedReports);
-      setLegacyData(legacyResults.flat());
+      setLegacyData([...detailedArchive, ...normalizedFallback]);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -199,14 +252,12 @@ export default function DisasterManagement() {
                       {cleanHTML(selectedItem.description)}
                     </p>
                   </div>
-                  {selectedItem.impact !== "N/A" && (
-                    <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
-                      <h4 className="text-[10px] font-black text-red-600 uppercase mb-4 flex items-center gap-2"><ShieldAlert className="w-4 h-4" /> Dampak Bangunan & Fisik</h4>
-                      <div className="text-sm font-bold text-red-900 bg-red-50 p-4 rounded-2xl border border-red-100 whitespace-pre-line leading-relaxed">
-                        {cleanHTML(selectedItem.impact)}
-                      </div>
+                  <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+                    <h4 className="text-[10px] font-black text-red-600 uppercase mb-4 flex items-center gap-2"><ShieldAlert className="w-4 h-4" /> Dampak Bangunan & Fisik</h4>
+                    <div className="text-sm font-bold text-red-900 bg-red-50 p-4 rounded-2xl border border-red-100 whitespace-pre-line leading-relaxed">
+                      {cleanHTML(selectedItem.impact)}
                     </div>
-                  )}
+                  </div>
                   <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
                     <h4 className="text-[10px] font-black text-green-600 uppercase mb-4 flex items-center gap-2"><HardHat className="w-4 h-4" /> Upaya Penanganan</h4>
                     <p className="text-sm text-slate-600 leading-relaxed font-medium">{selectedItem.handling}</p>
@@ -216,7 +267,7 @@ export default function DisasterManagement() {
                 {/* Right: Media & Location */}
                 <div className="col-span-5 space-y-6">
                   {selectedItem.raw.photo ? (
-                    <img src={selectedItem.raw.photo} className="w-full h-72 object-cover rounded-[32px] shadow-lg border-4 border-white" alt="Foto" />
+                    <img src={selectedItem.raw.photo} className="w-full h-72 object-cover rounded-[32px] shadow-lg border-4 border-white" alt="Dokumentasi bencana" />
                   ) : (
                     <div className="h-48 w-full bg-slate-200 rounded-[32px] flex flex-col items-center justify-center text-slate-400 gap-2 border-2 border-dashed border-slate-300">
                       <Camera className="w-10 h-10 opacity-20" />
@@ -227,7 +278,10 @@ export default function DisasterManagement() {
                     <div className="space-y-1">
                       <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Wilayah Lokasi</p>
                       <div className="flex items-center gap-2 text-indigo-400"><MapPin className="w-4 h-4 text-red-500" /><p className="text-sm font-black uppercase leading-tight">{selectedItem.location}</p></div>
-                      {selectedItem.dusun && <p className="text-[10px] ml-6 text-slate-400 italic">{selectedItem.dusun}</p>}
+                      {selectedItem.dusun && selectedItem.dusun !== "-" && <p className="text-[10px] ml-6 text-slate-400 italic">{selectedItem.dusun}</p>}
+                      {Array.isArray(selectedItem.raw?.geometry?.coordinates) && typeof selectedItem.raw.geometry.coordinates[0] === "number" && (
+                        <p className="text-[9px] ml-6 text-slate-500 font-mono">{selectedItem.raw.geometry.coordinates[1].toFixed(6)}, {selectedItem.raw.geometry.coordinates[0].toFixed(6)}</p>
+                      )}
                     </div>
                     <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/10">
                       <div className="space-y-1"><p className="text-[8px] font-black text-slate-500 uppercase">Jenis</p><p className="text-xs font-black uppercase text-amber-400">{selectedItem.type}</p></div>

@@ -62,6 +62,7 @@ export default function ResilientTileLayer({
     const layer = L.tileLayer(source.url, {
       attribution: source.attribution,
       maxNativeZoom: source.maxNativeZoom,
+      maxZoom: source.maxZoom,
       subdomains: source.subdomains ?? "abc",
       pane: paneName,
     });

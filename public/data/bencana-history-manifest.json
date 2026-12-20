@@ -1,5 +1,17 @@
 {
   "schema_version": 1,
+  "additional_sources": {
+    "2026": {
+      "source": "CEVADIS - BPBD Provinsi Jawa Tengah.csv (export supplied for validation), cross-checked against Cevadis API",
+      "source_url": "https://cevadis.bpbd.jatengprov.go.id/kejadian/",
+      "api_endpoint": "https://cevadis.bpbd.jatengprov.go.id/api/kejadianJSON",
+      "filter": {"district_code":"3304","date_from":"2026-01-01","date_to":"2026-12-31","status":"ACC"},
+      "records_included": 8,
+      "records_excluded": 0,
+      "csv_api_consistency": "All 8 export IDs matched API records; date, event type, and ACC status were checked.",
+      "location_quality_note": "Coordinates were taken from the matching Cevadis API record; all 8 fall inside a village polygon."
+    }
+  },
   "years": {
     "2021": {
       "source": "bencana-banjarnegara-2021.geojson",

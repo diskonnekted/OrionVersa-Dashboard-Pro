@@ -76,20 +76,20 @@ export default function PublicReport() {
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans pb-10">
-      <div className="bg-indigo-900 p-6 text-white shrink-0 shadow-lg flex items-center justify-between">
+      <div className="bg-slate-900 border-b-4 border-teal-500 p-6 text-white shrink-0 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-black uppercase tracking-tighter">ORION REPORT</h1>
           <p className="text-[10px] opacity-70 font-bold uppercase tracking-widest leading-none mt-1">Laporan Bencana Banjarnegara</p>
         </div>
-        <button onClick={() => window.close()} className="p-2 bg-white/10 rounded-lg"><ChevronLeft className="w-5 h-5" /></button>
+        <button onClick={() => window.close()} className="p-2 border border-white/20 bg-white/5 rounded"><ChevronLeft className="w-5 h-5" /></button>
       </div>
 
       <form onSubmit={submitReport} className="p-5 space-y-5 max-w-md mx-auto">
         <div className="space-y-2">
           <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Bukti Foto Kejadian</label>
-          <div className="relative h-56 bg-white rounded-2xl border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden shadow-sm">
+          <div className="relative h-56 bg-white rounded border border-dashed border-slate-300 flex items-center justify-center overflow-hidden">
             {photo ? (
-              <img src={photo} className="w-full h-full object-cover" />
+              <img src={photo} alt="Pratinjau foto bukti kejadian" className="w-full h-full object-cover" />
             ) : (
               <div className="text-center text-slate-400">
                 <Camera className="w-12 h-12 mx-auto mb-2 opacity-20" />
@@ -100,7 +100,7 @@ export default function PublicReport() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+        <div className="bg-white p-5 rounded border border-slate-200 space-y-4">
           <h4 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest border-b pb-2 mb-2">Lokasi Kejadian</h4>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -122,7 +122,7 @@ export default function PublicReport() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+        <div className="bg-white p-5 rounded border border-slate-200 space-y-4">
           <h4 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest border-b pb-2 mb-2">Detail Kejadian</h4>
           <div className="space-y-1">
             <label className="text-[9px] font-black text-slate-400 uppercase">Jenis Bencana</label>
@@ -136,7 +136,7 @@ export default function PublicReport() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+        <div className="bg-white p-5 rounded border border-slate-200 space-y-4">
           <h4 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest border-b pb-2 mb-2">Data Pelapor</h4>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">

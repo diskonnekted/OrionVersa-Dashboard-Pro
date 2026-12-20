@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "name": "Banjarnegara disaster events 2026 - Cevadis ACC export matched",
+  "source": "BPBD Provinsi Jawa Tengah, Cevadis kejadian (status ACC)",
+  "source_url": "https://cevadis.bpbd.jatengprov.go.id/kejadian/",
+  "export_file": "CEVADIS - BPBD Provinsi Jawa Tengah.csv",
+  "retrieved_at": "2026-12-19",
+  "features": [
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.42099571228029,-7.49762152932866]},"properties":{"event_id":"cevadis-3304102202611291","year":2026,"event_type":"Tanah Longsor","event_type_raw":"Longsor","event_date":"2026-11-29","event_datetime":"2026-11-29 22:10 WIB","location":"Desa Gumelemwetan, Kecamatan Susukan","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.61952209472656,-7.320243830434516]},"properties":{"event_id":"cevadis-3304102202611151","year":2026,"event_type":"Tanah Longsor","event_type_raw":"Longsor","event_date":"2026-11-15","event_datetime":"2026-11-15 09:44 WIB","location":"Desa Petuguran, Kecamatan Punggelan","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.57506179809572,-7.478389214519708]},"properties":{"event_id":"cevadis-3304107202608271","year":2026,"event_type":"Karhutla","event_type_raw":"Karhutla","event_date":"2026-08-27","event_datetime":"2026-08-27 16:30 WIB","location":"Desa Kaliajir, Kecamatan Purwanegara","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.57506179809572,-7.4780488119286375]},"properties":{"event_id":"cevadis-3304107202608272","year":2026,"event_type":"Karhutla","event_type_raw":"Karhutla","event_date":"2026-08-27","event_datetime":"2026-08-27 13:30 WIB","location":"Desa Kaliajir, Kecamatan Purwanegara","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.63548660278322,-7.420687193830753]},"properties":{"event_id":"cevadis-3304106202606181","year":2026,"event_type":"Kekeringan","event_type_raw":"Kekeringan","event_date":"2026-06-18","event_datetime":"2026-06-18 08:00 WIB","location":"Desa Serang, Kecamatan Bawang","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.76560592651369,-7.212625171059907]},"properties":{"event_id":"cevadis-3304191202604291","year":2026,"event_type":"Cuaca Ekstrem","event_type_raw":"Cuaca Esktrem","event_date":"2026-04-29","event_datetime":"2026-04-29 15:15 WIB","location":"Desa Jatilawang, Kecamatan Wanayasa","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.78946685791016,-7.305941572399346]},"properties":{"event_id":"cevadis-3304102202602091","year":2026,"event_type":"Tanah Longsor","event_type_raw":"Longsor","event_date":"2026-02-09","event_datetime":"2026-02-09 08:00 WIB","location":"Desa Kalitlaga, Kecamatan Pagentan","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}},
+    {"type":"Feature","geometry":{"type":"Point","coordinates":[109.77185010910036,-7.330693553462169]},"properties":{"event_id":"cevadis-3304102202601011","year":2026,"event_type":"Tanah Longsor","event_type_raw":"Longsor","event_date":"2026-01-01","event_datetime":"2026-01-01 19:00 WIB","location":"Desa Gumingsir, Kecamatan Pagentan","source":"BPBD Provinsi Jawa Tengah - Cevadis","source_status":"ACC"}}
+  ]
+}

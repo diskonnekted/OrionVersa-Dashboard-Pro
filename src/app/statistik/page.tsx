@@ -126,12 +126,12 @@ export default function StatistikPage() {
   return (
     <div className="h-full w-full bg-slate-50 overflow-y-auto">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 p-6 text-white">
+      <div className="bg-slate-900 border-b-4 border-teal-500 p-6 text-white">
         <div className="flex items-center gap-3 mb-2">
           <TrendingUp className="w-8 h-8" />
           <h1 className="text-2xl font-black uppercase tracking-tight">Statistik Bencana Banjarnegara</h1>
         </div>
-        <p className="text-sm opacity-80">Sumber: OpenData Banjarnegara (2018-2023) &amp; Data Internal Dashboard</p>
+        <p className="text-sm text-slate-300">Sumber: OpenData Banjarnegara (2018-2023) &amp; Data Internal Dashboard</p>
       </div>
 
       <div className="p-6 space-y-6 max-w-[1800px] mx-auto">

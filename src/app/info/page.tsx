@@ -4,7 +4,7 @@ import { Activity, BarChart3, BellRing, Building2, Globe, HeartHandshake, MouseP
 export default function InfoPage() {
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
-      <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 z-50 shadow-sm sticky top-0">
+      <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 z-50 sticky top-0">
         <div className="flex items-center gap-3">
           <img src="/sungai/logo.png" alt="Orion Logo" className="h-10 w-auto rounded object-contain" />
           <div className="flex flex-col leading-none">
@@ -13,37 +13,30 @@ export default function InfoPage() {
           </div>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-2xl gap-1 border border-slate-200">
-          <Link href="/" className="px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all bg-white shadow-lg text-slate-800 flex items-center gap-1">
+        <nav className="flex gap-1 border-b border-slate-200" aria-label="Navigasi utama">
+          <Link href="/" className="px-3 py-2 text-xs font-semibold text-slate-800 border-b-2 border-teal-700 flex items-center gap-2">
             <Activity className="w-3 h-3" /> Dashboard
           </Link>
-          <Link href="/portal" target="_blank" className="px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all text-indigo-600 bg-indigo-50 hover:bg-indigo-100 flex items-center gap-1">
+          <Link href="/portal" target="_blank" className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-teal-800 border-b-2 border-transparent hover:border-teal-700 flex items-center gap-2">
             <Globe className="w-3 h-3" /> Portal
           </Link>
-        </div>
+        </nav>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-12">
-        <section className="rounded-[32px] bg-slate-900 text-white overflow-hidden border border-slate-800 shadow-2xl">
-          <div className="p-10 sm:p-14">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/10 mb-6 backdrop-blur-sm">
-              <span className="flex h-2 w-2 rounded-full bg-green-400 animate-pulse"></span>
-              <span className="text-[10px] font-black uppercase tracking-widest text-white/70">Informasi Sistem</span>
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-4 uppercase">
-              Mitigasi Cerdas<br />Banjarnegara
-            </h1>
-            <p className="text-sm sm:text-base text-white/70 max-w-2xl leading-relaxed">
-              Sistem integrasi mitigasi bencana dan pemantauan wilayah berbasis IoT untuk respon cepat, transparansi data, dan koordinasi lintas pihak.
-            </p>
-          </div>
-          <div className="px-10 sm:px-14 pb-10 sm:pb-14">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <Stat label="EWS" value="Realtime" tint="bg-indigo-600/15 border-indigo-500/20" />
-              <Stat label="Pelaporan" value="Portal" tint="bg-emerald-600/15 border-emerald-500/20" />
-              <Stat label="Peta" value="Interaktif" tint="bg-sky-600/15 border-sky-500/20" />
-              <Stat label="Komando" value="Terpadu" tint="bg-amber-600/15 border-amber-500/20" />
-            </div>
+      <main className="max-w-7xl mx-auto px-6 py-10">
+        <section className="border-y border-slate-300 py-8 sm:py-10">
+          <p className="text-xs font-semibold text-teal-800 mb-3">INFORMASI SISTEM</p>
+          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-3">
+            Mitigasi dan Pemantauan Banjarnegara
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 max-w-3xl leading-relaxed">
+            Sistem integrasi mitigasi bencana dan pemantauan wilayah untuk mendukung respon cepat, transparansi data, dan koordinasi lintas pihak.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4 mt-8 max-w-4xl">
+            <Stat label="EWS" value="Realtime" tint="border-teal-700" />
+            <Stat label="Pelaporan" value="Portal" tint="border-blue-700" />
+            <Stat label="Peta" value="Interaktif" tint="border-emerald-700" />
+            <Stat label="Komando" value="Terpadu" tint="border-amber-700" />
           </div>
         </section>
 
@@ -151,9 +144,9 @@ export default function InfoPage() {
 
 function Stat({ label, value, tint }: { label: string; value: string; tint: string }) {
   return (
-    <div className={`rounded-2xl border p-4 ${tint} text-white`}>
-      <p className="text-[9px] font-black uppercase tracking-widest text-white/60">{label}</p>
-      <p className="text-sm font-black uppercase mt-1">{value}</p>
+    <div className={`border-l-2 pl-3 py-1 ${tint}`}>
+      <p className="text-[10px] font-semibold uppercase text-slate-500">{label}</p>
+      <p className="text-sm font-semibold text-slate-900 mt-1">{value}</p>
     </div>
   );
 }
@@ -172,17 +165,17 @@ function AudienceSection({
   cards: Array<{ icon: React.ReactNode; title: string; desc: string; color: string }>;
 }) {
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <div className={`w-12 h-12 rounded-2xl ${tint} flex items-center justify-center text-white shadow-lg`}>
+    <div className="space-y-5">
+      <div className="flex items-start gap-3 border-b border-slate-300 pb-3">
+        <div className={`w-9 h-9 shrink-0 ${tint} flex items-center justify-center text-white rounded`}>
           {icon}
         </div>
         <div>
-          <h2 className="text-xl sm:text-2xl font-black uppercase text-slate-900">{title}</h2>
-          <p className="text-slate-500 font-medium text-sm">{subtitle}</p>
+          <h2 className="text-lg sm:text-xl font-semibold text-slate-900">{title}</h2>
+          <p className="text-slate-500 text-sm">{subtitle}</p>
         </div>
       </div>
-      <div className="grid md:grid-cols-3 gap-6">
+      <div className="grid md:grid-cols-3 gap-x-6 gap-y-0">
         {cards.map((c) => (
           <Card key={c.title} icon={c.icon} title={c.title} desc={c.desc} color={c.color} />
         ))}
@@ -193,11 +186,11 @@ function AudienceSection({
 
 function Card({ icon, title, desc, color }: { icon: React.ReactNode; title: string; desc: string; color: string }) {
   return (
-    <div className={`p-6 rounded-2xl border-2 ${color} bg-white hover:border-slate-200 transition-colors`}>
-      <div className="mb-4 bg-white w-12 h-12 rounded-xl flex items-center justify-center shadow-sm border border-slate-100">
+    <div className={`py-5 border-b ${color} hover:bg-slate-50 transition-colors`}>
+      <div className="mb-3 text-slate-700 w-8 h-8 flex items-center justify-center border border-slate-200 rounded">
         {icon}
       </div>
-      <h3 className="text-sm font-black text-slate-900 uppercase mb-2 leading-snug">{title}</h3>
+      <h3 className="text-sm font-semibold text-slate-900 mb-2 leading-snug">{title}</h3>
       <p className="text-[11px] text-slate-600 leading-relaxed">{desc}</p>
     </div>
   );

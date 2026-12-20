@@ -11,17 +11,16 @@ const CACHE_HEADERS = {
 
 export async function GET() {
   const isVercel = Boolean(process.env.VERCEL);
+  const cachePath = path.join(process.cwd(), "public", "data", "cache_landslide.json");
 
-  if (!isVercel) {
-    const cachePath = path.join(process.cwd(), "public", "data", "cache_landslide.json");
-    if (fs.existsSync(cachePath)) {
-      try {
-        const cachedData = JSON.parse(fs.readFileSync(cachePath, "utf8"));
-        if (cachedData && cachedData.type === "FeatureCollection") {
-          return NextResponse.json(cachedData, { headers: CACHE_HEADERS });
-        }
-      } catch (e) {}
-    }
+  // The checked-in cache keeps the layer available on deployments where BIG is unreachable.
+  if (fs.existsSync(cachePath)) {
+    try {
+      const cachedData = JSON.parse(fs.readFileSync(cachePath, "utf8"));
+      if (cachedData && cachedData.type === "FeatureCollection") {
+        return NextResponse.json(cachedData, { headers: CACHE_HEADERS });
+      }
+    } catch (e) {}
   }
 
   // Jika tidak ada cache, coba fetch dari BIG

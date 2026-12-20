@@ -6,7 +6,6 @@ node_modules
 .localdata/
 *.log
 public/data/ews_live.json
-public/data/cache_landslide.json
 *.tsbuildinfo
 .qwen/
 /data/private/
